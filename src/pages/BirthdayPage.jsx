@@ -2,31 +2,57 @@ import { useEffect, useRef, useState } from 'react';
 import './BirthdayPage.css';
 
 const splashPhoto = '/image/birthday/jojo-splash.jpg';
+const birthdaySong = '/image/poto/Happy_Birthday_Song_-_Arabic_Version_(mp3.pm).mp3';
 
 const birthdaySlides = [
   {
-    image: '/image/birthday/jojo-birthday.jpg',
-    alt: 'Jojo smiling with her birthday gift',
+    image: '/image/birthday/jojo-03.jpeg',
+    alt: 'Jojo smiling in a casual photo',
     text: 'Happy 11th Birthday, Jojo! 🎉❤️'
   },
   {
-    image: '/image/birthday/jojo-smile.jpg',
-    alt: 'Jojo smiling',
-    text: 'May this beautiful new chapter bring you greater wisdom, confidence, courage and endless reasons to smile.'
+    image: '/image/birthday/jojo-04.jpeg',
+    alt: 'Jojo smiling in a floral dress',
+    text: 'May this beautiful new chapter bring you'
   },
   {
-    image: '/image/birthday/jojo-outdoors.jpg',
-    alt: 'Jojo enjoying the outdoors',
-    text: 'May you continue to grow into a kind, brilliant and purposeful young girl.'
+    image: '/image/birthday/jojo-05.jpeg',
+    alt: 'Jojo smiling outdoors',
+    text: 'greater wisdom, confidence,'
   },
   {
-    image: '/image/birthday/jojo-graduation.jpg',
-    alt: 'Jojo celebrating her graduation',
-    text: 'Keep shining, keep learning and keep thriving!'
+    image: '/image/birthday/jojo-06.jpeg',
+    alt: 'Jojo holding a tennis racket',
+    text: 'courage and endless reasons to smile.'
   },
   {
-    image: '/image/birthday/jojo-adventure.jpg',
-    alt: 'Jojo enjoying a day out',
+    image: '/image/birthday/jojo-07.jpeg',
+    alt: 'Jojo taking a tennis selfie',
+    text: 'May you continue to grow into'
+  },
+  {
+    image: '/image/birthday/jojo-08.jpeg',
+    alt: 'Jojo smiling at a birthday celebration',
+    text: 'a kind, brilliant and'
+  },
+  {
+    image: '/image/birthday/jojo-09.jpeg',
+    alt: 'Jojo smiling at the table',
+    text: 'purposeful young girl.'
+  },
+  {
+    image: '/image/birthday/jojo-10.jpeg',
+    alt: 'Jojo smiling at a theme park',
+    text: 'Keep shining,'
+  },
+  {
+    image: '/image/birthday/jojo-12.jpeg',
+    alt: 'Jojo celebrating in her graduation gown',
+    text: 'keep learning and keep thriving!'
+  },
+  {
+    image: '/image/birthday/jojo-13.jpeg',
+    alt: 'Jojo smiling on a day out',
     text: 'Lots of love from Coach Roseline.'
   }
 ];
@@ -54,11 +80,10 @@ function Fireworks() {
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
     };
 
-    const launchBurst = () => {
+    const launchBurst = (particleCount) => {
       const x = window.innerWidth * (0.08 + Math.random() * 0.84);
       const y = window.innerHeight * (0.06 + Math.random() * 0.84);
       const color = fireworkColors[Math.floor(Math.random() * fireworkColors.length)];
-      const particleCount = reducedMotion ? 16 : 36;
 
       for (let index = 0; index < particleCount; index += 1) {
         const angle = (Math.PI * 2 * index) / particleCount + Math.random() * 0.12;
@@ -81,8 +106,8 @@ function Fireworks() {
       previousTime = time;
       context.clearRect(0, 0, window.innerWidth, window.innerHeight);
 
-      if (time - lastBurst > (reducedMotion ? 2600 : 1550)) {
-        launchBurst();
+      if (time - lastBurst > (reducedMotion ? 1800 : 520)) {
+        launchBurst(reducedMotion ? 28 : 70);
         lastBurst = time;
       }
 
@@ -109,6 +134,9 @@ function Fireworks() {
 
     resizeCanvas();
     window.addEventListener('resize', resizeCanvas);
+    for (let index = 0; index < 5; index += 1) {
+      launchBurst(reducedMotion ? 38 : 105);
+    }
     frameId = window.requestAnimationFrame(animate);
 
     return () => {
@@ -121,8 +149,13 @@ function Fireworks() {
 }
 
 export default function BirthdayPage() {
+  const [hasOpened, setHasOpened] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
+  const [isMuted, setIsMuted] = useState(false);
+  const [musicError, setMusicError] = useState('');
+  const audioRef = useRef(null);
+  const audioContextRef = useRef(null);
 
   useEffect(() => {
     [splashPhoto, ...birthdaySlides.map(({ image }) => image)].forEach((image) => {
@@ -132,11 +165,11 @@ export default function BirthdayPage() {
   }, []);
 
   useEffect(() => {
-    if (hasStarted) return undefined;
+    if (!hasOpened || hasStarted) return undefined;
 
     const splashTimer = window.setTimeout(() => setHasStarted(true), 5500);
     return () => window.clearTimeout(splashTimer);
-  }, [hasStarted]);
+  }, [hasOpened, hasStarted]);
 
   useEffect(() => {
     if (!hasStarted) return undefined;
@@ -148,6 +181,63 @@ export default function BirthdayPage() {
     return () => window.clearInterval(slideInterval);
   }, [hasStarted]);
 
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.muted = isMuted;
+  }, [isMuted]);
+
+  useEffect(() => () => {
+    if (audioContextRef.current) {
+      audioContextRef.current.close().catch((error) => {
+        console.error('Could not close the birthday audio context:', error);
+      });
+    }
+  }, []);
+
+  const playSong = () => {
+    const audio = audioRef.current;
+    if (!audio) {
+      setMusicError('The birthday song is unavailable right now.');
+      return;
+    }
+
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (AudioContextConstructor && !audioContextRef.current) {
+      const context = new AudioContextConstructor();
+      const source = context.createMediaElementSource(audio);
+      const gain = context.createGain();
+      const compressor = context.createDynamicsCompressor();
+
+      gain.gain.value = 1.7;
+      compressor.threshold.value = -3;
+      compressor.knee.value = 4;
+      compressor.ratio.value = 8;
+      source.connect(gain);
+      gain.connect(compressor);
+      compressor.connect(context.destination);
+      audioContextRef.current = context;
+    }
+
+    audio.volume = 1;
+    const context = audioContextRef.current;
+    const resumeContext = context?.state === 'suspended'
+      ? context.resume()
+      : Promise.resolve();
+    const playback = audio.play();
+
+    Promise.all([resumeContext, playback])
+      .then(() => setMusicError(''))
+      .catch((error) => {
+        console.error('Birthday song playback failed:', error);
+        setMusicError('The song could not start. Check the audio file and try again.');
+      });
+  };
+
+  const openBirthday = () => {
+    if (hasOpened) return;
+    setHasOpened(true);
+    playSong();
+  };
+
   const showSlide = (direction) => {
     setActiveSlide((currentSlide) => (
       (currentSlide + direction + birthdaySlides.length) % birthdaySlides.length
@@ -156,28 +246,10 @@ export default function BirthdayPage() {
 
   return (
     <main className="birthday-page">
-      {!hasStarted ? (
-        <section className="birthday-splash" aria-labelledby="birthday-splash-title">
-          <div className="birthday-splash-card">
-            <div className="birthday-splash-portrait">
-              <img src={splashPhoto} alt="Jojo smiling" />
-            </div>
-            <span className="birthday-eyebrow">A birthday surprise from Coach Roseline</span>
-            <h1 id="birthday-splash-title">For Jojo, with love</h1>
-            <p>Your special celebration is ready!</p>
-            <div className="birthday-splash-progress" role="presentation">
-              <span />
-            </div>
-            <span className="birthday-splash-hint">Starting your celebration…</span>
-            <button type="button" className="birthday-start-button" onClick={() => setHasStarted(true)}>
-              Tap to open
-              <span aria-hidden="true"> ✨</span>
-            </button>
-          </div>
-        </section>
-      ) : (
+      <audio ref={audioRef} src={birthdaySong} loop preload="none" />
+      {hasOpened && <Fireworks />}
+      {hasStarted ? (
         <section className="birthday-celebration" aria-label="Jojo's birthday celebration">
-          <Fireworks />
           <div className="birthday-frame">
             <div className="birthday-photo-panel" key={activeSlide}>
               <img
@@ -236,6 +308,47 @@ export default function BirthdayPage() {
             </div>
           </div>
         </section>
+      ) : (
+        <section className="birthday-splash" aria-labelledby="birthday-splash-title">
+          <div className={`birthday-splash-card ${hasOpened ? 'is-opening' : ''}`}>
+            <div className="birthday-splash-portrait">
+              <img src={splashPhoto} alt="Jojo smiling" />
+            </div>
+            <span className="birthday-eyebrow">A birthday surprise from Coach Roseline</span>
+            <h1 id="birthday-splash-title">{hasOpened ? 'Here we go, Jojo!' : 'For Jojo, with love'}</h1>
+            <p>{hasOpened ? 'Your birthday celebration is opening…' : 'Your special celebration is ready!'}</p>
+            <div className="birthday-splash-progress" role="presentation">
+              <span />
+            </div>
+            <span className="birthday-splash-hint">
+              {hasOpened ? 'Getting the celebration ready…' : 'Tap when you are ready'}
+            </span>
+            <button
+              type="button"
+              className="birthday-start-button"
+              onClick={openBirthday}
+              disabled={hasOpened}
+            >
+              {hasOpened ? 'Opening…' : 'Tap to open'}
+            </button>
+          </div>
+        </section>
+      )}
+      {hasOpened && (
+        <button
+          type="button"
+          className="birthday-audio-toggle"
+          onClick={() => setIsMuted((muted) => !muted)}
+          aria-pressed={isMuted}
+        >
+          {isMuted ? 'Unmute music' : 'Mute music'}
+        </button>
+      )}
+      {musicError && (
+        <div className="birthday-audio-error" role="alert">
+          <span>{musicError}</span>
+          <button type="button" onClick={playSong}>Play music</button>
+        </div>
       )}
     </main>
   );

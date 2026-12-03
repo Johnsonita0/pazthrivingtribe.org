@@ -136,6 +136,9 @@
   transform-origin: left center;
   border-radius: inherit;
   background: linear-gradient(90deg, #ffd166, #ff92b3, #ffd166);
+}
+
+.birthday-splash-card.is-opening .birthday-splash-progress span {
   animation: birthday-splash-timer 5.5s linear forwards;
 }
 
@@ -167,6 +170,11 @@
   box-shadow: 0 12px 32px rgba(255, 186, 181, 0.38);
 }
 
+.birthday-start-button:disabled {
+  cursor: wait;
+  opacity: 0.75;
+}
+
 .birthday-start-button:focus-visible,
 .birthday-arrow:focus-visible,
 .birthday-slide-dot:focus-visible {
@@ -182,11 +190,54 @@
 
 .birthday-fireworks {
   position: absolute;
-  z-index: 2;
+  z-index: 4;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+
+.birthday-audio-toggle {
+  position: absolute;
+  z-index: 6;
+  top: max(1rem, env(safe-area-inset-top));
+  right: max(1rem, env(safe-area-inset-right));
+  border: 1px solid rgba(255, 244, 215, 0.65);
+  border-radius: 999px;
+  padding: 0.62rem 0.9rem;
+  color: #fff8eb;
+  background: rgba(18, 13, 39, 0.78);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.birthday-audio-error {
+  position: absolute;
+  z-index: 6;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  left: max(1rem, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  color: #fff8eb;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 0.82rem;
+}
+
+.birthday-audio-error button {
+  border: 1px solid rgba(255, 244, 215, 0.65);
+  border-radius: 999px;
+  padding: 0.4rem 0.7rem;
+  color: #30203d;
+  background: #ffe4a8;
+  cursor: pointer;
+  font-size: inherit;
+  font-weight: 700;
 }
 
 .birthday-frame {
@@ -407,6 +458,11 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 0.95fr) minmax(0, 1.05fr);
     border-radius: 22px;
+  }
+
+  .birthday-audio-toggle {
+    top: max(0.65rem, env(safe-area-inset-top));
+    right: max(0.65rem, env(safe-area-inset-right));
   }
 
   .birthday-photo {
