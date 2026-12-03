@@ -1,0 +1,491 @@
+.full-view-app-root-override.birthday-route-root {
+  padding-top: 0 !important;
+}
+
+.birthday-page {
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100svh;
+  overflow: hidden;
+  color: #fff;
+  background: #100e2b;
+  isolation: isolate;
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+.birthday-page *,
+.birthday-page *::before,
+.birthday-page *::after {
+  box-sizing: border-box;
+}
+
+.birthday-splash,
+.birthday-celebration {
+  position: relative;
+  display: grid;
+  min-height: 100vh;
+  min-height: 100svh;
+  place-items: center;
+  overflow: hidden;
+  padding: clamp(0.7rem, 2.5vw, 2rem);
+  isolation: isolate;
+}
+
+.birthday-splash {
+  background:
+    radial-gradient(ellipse at 50% 35%, rgba(128, 69, 125, 0.42), transparent 55%),
+    linear-gradient(145deg, #15152f, #241236 58%, #10172c);
+}
+
+.birthday-splash::before,
+.birthday-splash::after {
+  position: absolute;
+  border: 1px solid rgba(255, 222, 160, 0.12);
+  border-radius: 50%;
+  content: '';
+}
+
+.birthday-splash::before {
+  width: min(74vw, 720px);
+  aspect-ratio: 1;
+}
+
+.birthday-splash::after {
+  width: min(94vw, 920px);
+  aspect-ratio: 1;
+}
+
+.birthday-splash-card {
+  z-index: 1;
+  display: flex;
+  width: min(100%, 560px);
+  align-items: center;
+  flex-direction: column;
+  padding: clamp(1.5rem, 5vw, 3rem);
+  border: 1px solid rgba(255, 230, 184, 0.23);
+  border-radius: 30px;
+  background: rgba(17, 13, 37, 0.66);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28), inset 0 1px rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(12px);
+  text-align: center;
+  animation: birthday-content-in 700ms ease both;
+}
+
+.birthday-splash-portrait {
+  width: clamp(152px, 30vw, 218px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  margin-bottom: 1.45rem;
+  border: 4px solid rgba(255, 222, 160, 0.92);
+  border-radius: 50%;
+  background: #251935;
+  box-shadow: 0 0 0 7px rgba(255, 222, 160, 0.12), 0 14px 40px rgba(0, 0, 0, 0.35);
+}
+
+.birthday-splash-portrait img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 25%;
+}
+
+.birthday-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: #ffe4a8;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.birthday-splash-card h1 {
+  margin: 0.75rem 0 0.35rem;
+  color: #fff9f0;
+  font-size: clamp(2.4rem, 8vw, 4rem);
+  font-weight: 500;
+  letter-spacing: -0.055em;
+  line-height: 1;
+  text-wrap: balance;
+}
+
+.birthday-splash-card > p {
+  margin: 0.6rem 0 1.2rem;
+  color: rgba(255, 255, 255, 0.85);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 0.98rem;
+}
+
+.birthday-splash-progress {
+  width: min(100%, 280px);
+  height: 4px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.birthday-splash-progress span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: scaleX(0);
+  transform-origin: left center;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ffd166, #ff92b3, #ffd166);
+  animation: birthday-splash-timer 5.5s linear forwards;
+}
+
+.birthday-splash-hint {
+  margin-top: 0.55rem;
+  color: rgba(255, 255, 255, 0.62);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+}
+
+.birthday-start-button {
+  margin-top: 1.1rem;
+  border: 1px solid rgba(255, 244, 215, 0.78);
+  border-radius: 999px;
+  padding: 0.72rem 1.35rem;
+  color: #30203d;
+  background: linear-gradient(135deg, #fff1c9, #ffc5d4 58%, #ffe1a3);
+  box-shadow: 0 8px 26px rgba(255, 186, 181, 0.22);
+  cursor: pointer;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 0.88rem;
+  font-weight: 750;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.birthday-start-button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 32px rgba(255, 186, 181, 0.38);
+}
+
+.birthday-start-button:focus-visible,
+.birthday-arrow:focus-visible,
+.birthday-slide-dot:focus-visible {
+  outline: 3px solid #fff3bb;
+  outline-offset: 4px;
+}
+
+.birthday-celebration {
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(108, 61, 127, 0.28), transparent 55%),
+    #100e2b;
+}
+
+.birthday-fireworks {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.birthday-frame {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: min(1180px, 95vw);
+  height: min(760px, 94vh);
+  height: min(760px, 94svh);
+  min-height: 510px;
+  grid-template-columns: minmax(0, 0.93fr) minmax(0, 1.07fr);
+  overflow: hidden;
+  border: 1px solid rgba(255, 230, 184, 0.24);
+  border-radius: 28px;
+  background: rgba(18, 13, 39, 0.78);
+  box-shadow: 0 28px 100px rgba(0, 0, 0, 0.4), 0 0 55px rgba(255, 201, 125, 0.08);
+  backdrop-filter: blur(14px);
+}
+
+.birthday-photo-panel {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  background: #21182f;
+  animation: birthday-content-in 550ms ease both;
+}
+
+.birthday-photo-panel::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(10, 8, 24, 0.06), transparent 58%, rgba(10, 8, 24, 0.33));
+  content: '';
+  pointer-events: none;
+}
+
+.birthday-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 24%;
+  animation: birthday-photo-drift 18s ease-in-out infinite alternate;
+}
+
+.birthday-photo-badge {
+  position: absolute;
+  z-index: 1;
+  bottom: 1.2rem;
+  left: 1.2rem;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  padding: 0.55rem 0.85rem;
+  color: #fff8eb;
+  background: rgba(23, 16, 39, 0.52);
+  backdrop-filter: blur(8px);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.birthday-photo-badge span {
+  color: #ffd783;
+}
+
+.birthday-message-panel {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(1.5rem, 4vw, 3.75rem);
+  background: rgba(17, 13, 37, 0.7);
+  text-align: center;
+}
+
+.birthday-message-panel > .birthday-eyebrow {
+  text-align: center;
+}
+
+.birthday-message {
+  display: flex;
+  width: 100%;
+  min-height: 230px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  margin-top: 1rem;
+  animation: birthday-content-in 500ms ease both;
+}
+
+.birthday-message h1 {
+  max-width: 590px;
+  margin: 0;
+  color: #fff9f0;
+  font-size: clamp(2rem, 4vw, 3.55rem);
+  font-weight: 500;
+  letter-spacing: -0.045em;
+  line-height: 1.12;
+  text-wrap: balance;
+  text-shadow: 0 6px 32px rgba(0, 0, 0, 0.32);
+}
+
+.birthday-message-sparkle {
+  flex: 0 0 auto;
+  color: #ffd783;
+  font-size: 1rem;
+}
+
+.birthday-carousel-controls {
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+  margin-top: 1rem;
+}
+
+.birthday-arrow {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 50%;
+  color: #fff7e8;
+  background: rgba(22, 14, 40, 0.52);
+  cursor: pointer;
+  font-family: Arial, sans-serif;
+  font-size: 1.7rem;
+  line-height: 1;
+  transition: background 160ms ease, transform 160ms ease;
+}
+
+.birthday-arrow:hover {
+  transform: scale(1.07);
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.birthday-slide-dots {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.birthday-slide-dot {
+  width: 8px;
+  height: 8px;
+  border: 0;
+  border-radius: 99px;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  transition: width 180ms ease, background 180ms ease;
+}
+
+.birthday-slide-dot.active {
+  width: 24px;
+  background: #ffdfa2;
+}
+
+.birthday-slide-progress {
+  width: min(160px, 44vw);
+  height: 2px;
+  margin-top: 0.95rem;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.birthday-slide-progress span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: scaleX(0);
+  transform-origin: left center;
+  background: #ffdfa2;
+  animation: birthday-slide-timer 5s linear forwards;
+}
+
+.birthday-signoff {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  left: 1rem;
+  color: rgba(255, 246, 232, 0.7);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 0.72rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.birthday-signoff span {
+  color: #ff9db7;
+}
+
+@keyframes birthday-photo-drift {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}
+
+@keyframes birthday-content-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes birthday-splash-timer {
+  to { transform: scaleX(1); }
+}
+
+@keyframes birthday-slide-timer {
+  to { transform: scaleX(1); }
+}
+
+@media (max-width: 760px) {
+  .birthday-frame {
+    width: calc(100vw - 20px);
+    height: calc(100vh - 20px);
+    height: calc(100svh - 20px);
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 0.95fr) minmax(0, 1.05fr);
+    border-radius: 22px;
+  }
+
+  .birthday-photo {
+    object-position: center 45%;
+  }
+
+  .birthday-photo-badge {
+    bottom: 0.8rem;
+    left: 0.8rem;
+  }
+
+  .birthday-message-panel {
+    justify-content: flex-start;
+    padding: clamp(1rem, 4vw, 1.5rem) 1.1rem 2.6rem;
+  }
+
+  .birthday-eyebrow {
+    font-size: 0.6rem;
+    letter-spacing: 0.12em;
+  }
+
+  .birthday-message {
+    min-height: 0;
+    flex: 1;
+    gap: 0.45rem;
+    margin-top: 0.7rem;
+  }
+
+  .birthday-message h1 {
+    font-size: clamp(1.55rem, 6.5vw, 2.5rem);
+    line-height: 1.16;
+  }
+
+  .birthday-message-sparkle {
+    font-size: 0.75rem;
+  }
+
+  .birthday-carousel-controls {
+    gap: 0.8rem;
+    margin-top: 0.25rem;
+  }
+
+  .birthday-arrow {
+    width: 34px;
+    height: 34px;
+  }
+
+  .birthday-signoff {
+    bottom: 0.6rem;
+    font-size: 0.62rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .birthday-frame {
+    grid-template-rows: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  }
+
+  .birthday-message-panel {
+    padding-right: 0.85rem;
+    padding-left: 0.85rem;
+  }
+
+  .birthday-message h1 {
+    font-size: clamp(1.4rem, 6.8vw, 1.85rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .birthday-splash-card,
+  .birthday-photo,
+  .birthday-photo-panel,
+  .birthday-message {
+    animation: none;
+  }
+
+  .birthday-start-button,
+  .birthday-arrow,
+  .birthday-slide-dot {
+    transition: none;
+  }
+}

@@ -12,6 +12,7 @@ const TeensRegistrationPage = lazy(() => import('./pages/TeensRegistrationPage')
 const BookSessionPage = lazy(() => import('./pages/BookSessionPage'));
 const MasterclassPage = lazy(() => import('./pages/MasterclassPage'));
 const FeedbackPage = lazy(() => import('./pages/FeedbackPage'));
+const BirthdayPage = lazy(() => import('./pages/BirthdayPage'));
 const ShopPage = lazy(() => import('./pages/ShopPage'));
 const VendorDashboard = lazy(() => import('./pages/VendorDashboard'));
 const CustomerSupportChat = lazy(() => import('./components/CustomerSupportChat'));
@@ -81,6 +82,10 @@ const seoPages = {
   '/shop': {
     title: 'Personal Growth Resources & Shop | PAZ Thriving Tribe',
     description: 'Browse practical personal growth, family and teen resources from the PAZ Thriving Tribe shop.'
+  },
+  '/birthday': {
+    title: 'Happy 11th Birthday, Jojo!',
+    description: 'A birthday celebration for Jojo, with love from Coach Roseline.'
   }
 };
 
@@ -91,6 +96,7 @@ const noIndexPaths = [
   '/vendor',
   '/payment/callback',
   '/feedback',
+  '/birthday',
   '/services/family',
   '/services/marriage',
   '/teens_reg',
@@ -509,6 +515,7 @@ function AppApplication() {
   const isRegistrationRoute = ['/teens_reg', '/teens-reg'].includes(location.pathname);
   const isAdminRoute = location.pathname.startsWith('/admin') || location.pathname.startsWith('/dashboard');
   const isVendorRoute = location.pathname === '/vendor';
+  const isBirthdayRoute = location.pathname.replace(/\/+$/, '') === '/birthday';
   const isFeedbackRoute = location.pathname === '/feedback';
   const isStoreRoute = location.pathname === '/shop' || location.pathname.startsWith('/shop/');
   const isShopMenuActive = isStoreRoute;
@@ -4991,7 +4998,7 @@ function AppApplication() {
 
       `}</style>
 
-      {initialLoading && (
+      {initialLoading && !isBirthdayRoute && (
         <div className={`app-preloader-overlay ${isIndependenceDay ? 'independence-day-preloader' : ''}`} role="alert" aria-busy="true">
           <div className="app-preloader-box">
             {isIndependenceDay ? (
@@ -5018,7 +5025,7 @@ function AppApplication() {
       )}
 
       {/* Cookie preferences toaster */}
-      {showCookieBanner && (
+      {showCookieBanner && !isBirthdayRoute && (
         <div className="toast-notification-container cookie-consent-toast-container" role="region" aria-label="Cookie preferences">
           <div className="cookie-consent-toast">
             <i className="cookie-consent-icon fa-solid fa-cookie-bite" aria-hidden="true"></i>
@@ -5037,7 +5044,7 @@ function AppApplication() {
         </div>
       )}
 
-      {toastMessage && (
+      {toastMessage && !isBirthdayRoute && (
         <div className="toast-notification-container">
           <div className={`toast-notification ${toastType}`}>
             <i
@@ -5050,8 +5057,8 @@ function AppApplication() {
         </div>
       )}
 
-      <div className={`full-view-app-root-override ${isVendorRoute ? 'vendor-route-root' : ''} ${isIndependenceDay ? 'independence-day-theme' : ''}`}>
-        {isIndependenceDay && (
+      <div className={`full-view-app-root-override ${isVendorRoute ? 'vendor-route-root' : ''} ${isBirthdayRoute ? 'birthday-route-root' : ''} ${isIndependenceDay ? 'independence-day-theme' : ''}`}>
+        {isIndependenceDay && !isBirthdayRoute && (
           <>
             <div className="independence-day-ribbon" role="status" aria-live="polite">
               🇳🇬 NIGERIA INDEPENDENCE DAY · NAIJA @{independenceAnniversary} 🇳🇬
@@ -5061,7 +5068,7 @@ function AppApplication() {
             </div>
           </>
         )}
-        {!location.pathname.startsWith('/paz-world') && (
+        {!isBirthdayRoute && !location.pathname.startsWith('/paz-world') && (
           <button
             type="button"
             className={`scroll-to-top-btn ${showScrollTop ? 'visible' : ''}`}
@@ -5073,7 +5080,7 @@ function AppApplication() {
         )}
 
         {/* FLOATING WHATSAPP ACTION */}
-        {!isAdminRoute && !isVendorRoute && !isStoreRoute && !location.pathname.startsWith('/paz-world') && (
+        {!isAdminRoute && !isVendorRoute && !isStoreRoute && !isBirthdayRoute && !location.pathname.startsWith('/paz-world') && (
           <div className="floating-action-shell">
             <div className={`floating-action-tip ${showWhatsappTip ? 'visible' : ''}`}>
               {whatsappTips[whatsappTipIndex]}
@@ -5091,7 +5098,7 @@ function AppApplication() {
         )}
 
         {/* STICKY HEADER NAVIGATION BAR (shared across site and admin pages on mobile) */}
-        {!initialLoading && !isVendorRoute && !location.pathname.startsWith('/paz-world') && (
+        {!initialLoading && !isVendorRoute && !isBirthdayRoute && !location.pathname.startsWith('/paz-world') && (
           <header className="public-navbar">
           <Link to={withIndependencePreview('/')} className="nav-logo-brand-zone" onClick={() => { setNavOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
             <img src="/logo/logomain.png" alt="Paz Thriving Tribe logo" className="nav-logo-img" />
@@ -5170,6 +5177,7 @@ function AppApplication() {
 
         <Suspense fallback={<div className="route-loading-fallback" role="status">Loading PAZ…</div>}>
         <Routes>
+          <Route path="/birthday" element={<BirthdayPage />} />
           <Route path="/paz-world" element={<Navigate to="/paz-world/" replace />} />
           <Route path="/paz-world/" element={<SolutionChatPage />} />
           {/* =========================================================================
@@ -5906,12 +5914,12 @@ function AppApplication() {
           />
         )}
 
-        {!isAdminRoute && !isVendorRoute && !isStoreRoute && location.pathname !== '/' && !location.pathname.startsWith('/paz-world') && (
+        {!isAdminRoute && !isVendorRoute && !isStoreRoute && !isBirthdayRoute && location.pathname !== '/' && !location.pathname.startsWith('/paz-world') && (
           <Suspense fallback={null}><CustomerSupportChat /></Suspense>
         )}
 
         {/* Contact Us Section */}
-        {!isRegistrationRoute && !isAdminRoute && !isVendorRoute && !isFeedbackRoute && !isStoreRoute && !location.pathname.startsWith('/paz-world') && (
+        {!isRegistrationRoute && !isAdminRoute && !isVendorRoute && !isFeedbackRoute && !isStoreRoute && !isBirthdayRoute && !location.pathname.startsWith('/paz-world') && (
           <section id="contact" className="contact-us-section">
             <div className="contact-container-wrapper">
             <div className="contact-header-block">
@@ -6013,7 +6021,7 @@ function AppApplication() {
         )}
 
         {/* Global Multi-Column Footer Component */}
-        {!isAdminRoute && !isVendorRoute && !isFeedbackRoute && !isStoreRoute && !location.pathname.startsWith('/paz-world') && (
+        {!isAdminRoute && !isVendorRoute && !isFeedbackRoute && !isStoreRoute && !isBirthdayRoute && !location.pathname.startsWith('/paz-world') && (
           <footer className="workspace-fluid-footer">
             <div className="footer-columns-container">
               <div className="footer-brand-column">
