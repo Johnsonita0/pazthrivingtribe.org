@@ -14,6 +14,7 @@ const MasterclassPage = lazy(() => import('./pages/MasterclassPage'));
 const FeedbackPage = lazy(() => import('./pages/FeedbackPage'));
 const BirthdayPage = lazy(() => import('./pages/BirthdayPage'));
 const ShopPage = lazy(() => import('./pages/ShopPage'));
+const PlannerPage = lazy(() => import('./pages/PlannerPage'));
 const VendorDashboard = lazy(() => import('./pages/VendorDashboard'));
 const CustomerSupportChat = lazy(() => import('./components/CustomerSupportChat'));
 const PaystackCallbackPage = lazy(() => import('./pages/PaystackCallbackPage'));
@@ -516,6 +517,7 @@ function AppApplication() {
   const isAdminRoute = location.pathname.startsWith('/admin') || location.pathname.startsWith('/dashboard');
   const isVendorRoute = location.pathname === '/vendor';
   const isBirthdayRoute = location.pathname.replace(/\/+$/, '') === '/birthday';
+  const isPlannerRoute = location.pathname === '/planner' || location.pathname.startsWith('/planner/');
   const isFeedbackRoute = location.pathname === '/feedback';
   const isStoreRoute = location.pathname === '/shop' || location.pathname.startsWith('/shop/');
   const isShopMenuActive = isStoreRoute;
@@ -2491,6 +2493,14 @@ function AppApplication() {
     { title: 'Talk & Thrive', description: 'Explore coaching and counselling support.', path: '/care-counseling', icon: 'fa-solid fa-hand-holding-heart', action: 'Explore support' },
     { title: 'Explore the Teens Academy', description: 'Learn about programs for pre-teens and teenagers.', path: '/teens-kids-academy', icon: 'fa-solid fa-people-group', action: 'Explore academy' }
   ];
+
+  if (isPlannerRoute) {
+    return (
+      <Suspense fallback={<div className="route-loading-fallback" role="status">Loading PAZ…</div>}>
+        <PlannerPage />
+      </Suspense>
+    );
+  }
 
   return (
     <>
