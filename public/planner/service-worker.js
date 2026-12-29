@@ -1,5 +1,12 @@
-const CACHE_NAME = 'paz-planner-v1';
-const APP_SHELL = ['/planner/', '/index.html', '/planner/manifest.webmanifest', '/planner/icon.svg'];
+const CACHE_NAME = 'paz-planner-v2';
+const APP_SHELL = [
+  '/planner/',
+  '/index.html',
+  '/planner/manifest.webmanifest',
+  '/planner/icon.svg',
+  '/planner/icon-192.png',
+  '/planner/icon-512.png'
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)));

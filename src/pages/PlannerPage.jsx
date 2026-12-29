@@ -168,6 +168,7 @@ function PlannerPage() {
   const [historyError, setHistoryError] = useState('');
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [authMode, setAuthMode] = useState('signup');
+  const [headerMenu, setHeaderMenu] = useState(null);
   const [authName, setAuthName] = useState('');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
@@ -188,6 +189,10 @@ function PlannerPage() {
   const [installPrompt, setInstallPrompt] = useState(null);
   const [installHelp, setInstallHelp] = useState(false);
   const [installing, setInstalling] = useState(false);
+  const [isInstalled, setIsInstalled] = useState(() => (
+    typeof window !== 'undefined'
+    && (window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true)
+  ));
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
   const [retryLoad, setRetryLoad] = useState(0);
   const [retrySave, setRetrySave] = useState(0);
@@ -195,16 +200,21 @@ function PlannerPage() {
   const saveQueue = useRef(Promise.resolve());
   const saveSequence = useRef(0);
   const yearMenuRef = useRef(null);
+  const headerMenuRef = useRef(null);
 
   useEffect(() => {
-    const manifestLink = document.createElement('link');
+    const existingManifestLink = document.querySelector('link[rel="manifest"]');
+    const manifestLink = existingManifestLink || document.createElement('link');
+    const previousManifestHref = existingManifestLink?.getAttribute('href');
     manifestLink.rel = 'manifest';
     manifestLink.href = '/planner/manifest.webmanifest';
-    document.head.appendChild(manifestLink);
-    const themeColor = document.createElement('meta');
+    if (!existingManifestLink) document.head.appendChild(manifestLink);
+    const existingThemeColor = document.querySelector('meta[name="theme-color"]');
+    const themeColor = existingThemeColor || document.createElement('meta');
+    const previousThemeColor = existingThemeColor?.getAttribute('content');
     themeColor.name = 'theme-color';
     themeColor.content = '#143f32';
-    document.head.appendChild(themeColor);
+    if (!existingThemeColor) document.head.appendChild(themeColor);
     const previousTitle = document.title;
     document.title = 'My Growth Planner | PAZ Thriving Tribe';
 
@@ -218,6 +228,7 @@ function PlannerPage() {
       setInstallPrompt(event);
     };
     const installed = () => {
+      setIsInstalled(true);
       setInstallPrompt(null);
       setInstallHelp(false);
     };
@@ -226,8 +237,18 @@ function PlannerPage() {
     return () => {
       window.removeEventListener('beforeinstallprompt', captureInstallPrompt);
       window.removeEventListener('appinstalled', installed);
-      manifestLink.remove();
-      themeColor.remove();
+      if (existingManifestLink) {
+        if (previousManifestHref === null) manifestLink.removeAttribute('href');
+        else manifestLink.setAttribute('href', previousManifestHref);
+      } else {
+        manifestLink.remove();
+      }
+      if (existingThemeColor) {
+        if (previousThemeColor === null) themeColor.removeAttribute('content');
+        else themeColor.setAttribute('content', previousThemeColor);
+      } else {
+        themeColor.remove();
+      }
       document.title = previousTitle;
     };
   }, []);
@@ -235,10 +256,12 @@ function PlannerPage() {
   useEffect(() => {
     const closeOnOutsideClick = (event) => {
       if (!yearMenuRef.current?.contains(event.target)) setYearMenuOpen(false);
+      if (!headerMenuRef.current?.contains(event.target)) setHeaderMenu(null);
     };
     const closeOnEscape = (event) => {
       if (event.key === 'Escape') {
         setYearMenuOpen(false);
+        setHeaderMenu(null);
         setDialog(null);
       }
     };
@@ -253,7 +276,7 @@ function PlannerPage() {
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
-      setSaveStatus('Reconnecting to your R2 planner…');
+      setSaveStatus('Reconnecting to your planner…');
       setRetryLoad((current) => current + 1);
     };
     const handleOffline = () => {
@@ -313,7 +336,10 @@ function PlannerPage() {
           if (years.length) setSelectedYear((current) => years.includes(current) ? current : years[0]);
         }
       } catch (error) {
-        if (active) setAuthError(`Could not list your annual plans: ${error?.message || 'Please try again.'}`);
+        if (active) {
+          console.error('Could not list planner years:', error);
+          setAuthError('Could not load your annual plans right now. Please try again.');
+        }
       }
     };
     loadYears();
@@ -348,7 +374,8 @@ function PlannerPage() {
       } catch (error) {
         if (active) {
           setYearHistory([]);
-          setHistoryError(`Could not load your year-by-year progress: ${error?.message || 'Please try again.'}`);
+          console.error('Could not load planner history:', error);
+          setHistoryError('Could not load your year-by-year progress right now. Please try again.');
         }
       } finally {
         if (active) setHistoryLoading(false);
@@ -362,7 +389,7 @@ function PlannerPage() {
     if (!userId || !session?.access_token || !isOnline) return undefined;
     let active = true;
     const loadPlanner = async () => {
-      setSaveStatus('Loading your private R2 planner…');
+      setSaveStatus('Loading your planner…');
       try {
         const response = await fetch(`${plannerApiUrl}?year=${selectedYear}`, {
           headers: { Authorization: `Bearer ${session.access_token}` }
@@ -378,15 +405,16 @@ function PlannerPage() {
             }));
           setLoadedPlanKey(plannerKey);
           setDataReady(true);
-          setSaveStatus(result.planner ? `Loaded your ${selectedYear} plan from R2` : `Your ${selectedYear} plan is ready`);
+          setSaveStatus(result.planner ? `Loaded your ${selectedYear} plan` : `Your ${selectedYear} plan is ready`);
           setAuthError('');
         }
       } catch (error) {
         if (active) {
           setLoadedPlanKey(null);
           setDataReady(false);
-          setSaveStatus('R2 connection needs attention');
-          setAuthError(`Could not load your planner from R2: ${error?.message || 'Please try again.'}`);
+          console.error('Could not load planner:', error);
+          setSaveStatus('Your planner needs attention');
+          setAuthError('Could not load your planner right now. Please try again.');
         }
       }
     };
@@ -398,7 +426,7 @@ function PlannerPage() {
     if (!userId || !session?.access_token || !dataReady || loadedPlanKey !== plannerKey || !isOnline) return undefined;
     const sequence = ++saveSequence.current;
     const timeout = window.setTimeout(() => {
-      setSaveStatus('Saving to R2…');
+      setSaveStatus('Saving your plan…');
       saveQueue.current = saveQueue.current.catch(() => {}).then(async () => {
         try {
           const response = await fetch(plannerApiUrl, {
@@ -413,14 +441,15 @@ function PlannerPage() {
           if (!response.ok) throw new Error(result.error || `Planner service returned ${response.status}.`);
           if (sequence === saveSequence.current) {
             setAvailableYears((years) => [...new Set([...years, selectedYear])].sort((left, right) => right - left));
-            setSaveStatus(`Saved your ${selectedYear} plan to R2`);
+            setSaveStatus(`Saved your ${selectedYear} plan`);
             setHistoryRefresh((current) => current + 1);
             setAuthError('');
           }
         } catch (error) {
           if (sequence === saveSequence.current) {
-            setSaveStatus('R2 save failed — retrying needed');
-            setAuthError(`Your planner could not be saved to R2: ${error?.message || 'Please try again.'}`);
+            console.error('Could not save planner:', error);
+            setSaveStatus('Your changes need attention');
+            setAuthError('Could not save your planner right now. Please try again.');
           }
         }
       });
@@ -603,11 +632,30 @@ function PlannerPage() {
     setInstalling(true);
     try {
       await installPrompt.prompt();
-      await installPrompt.userChoice;
+      const { outcome } = await installPrompt.userChoice;
       setInstallPrompt(null);
+      if (outcome === 'accepted') {
+        setIsInstalled(true);
+        setInstallHelp(false);
+      } else {
+        setInstallHelp(true);
+      }
+    } catch (error) {
+      console.error('Planner installation could not be started:', error);
+      setInstallHelp(true);
     } finally {
       setInstalling(false);
     }
+  };
+
+  const openAuthForm = (mode) => {
+    setHeaderMenu(null);
+    setAuthMode(mode);
+    window.requestAnimationFrame(() => {
+      const authCard = document.querySelector('.planner-auth-card');
+      authCard?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      authCard?.querySelector('input[type="email"]')?.focus({ preventScroll: true });
+    });
   };
 
   const makeInput = (label, value, onChange, options = {}) => (
@@ -878,7 +926,7 @@ function PlannerPage() {
       ) : !availableYearKey ? (
         <p className="planner-history-message">Your saved annual plans and achievements will appear here.</p>
       ) : historyLoading ? (
-        <p className="planner-history-message" role="status">Loading your saved years from R2…</p>
+        <p className="planner-history-message" role="status">Loading your saved years…</p>
       ) : historyError ? (
         <div className="planner-history-error">
           <p className="planner-alert" role="alert">{historyError}</p>
@@ -914,10 +962,22 @@ function PlannerPage() {
   );
 
   const displaySaveStatus = !isOnline
-    ? 'Offline — planner changes are not syncing'
+    ? 'Offline — changes are not syncing'
     : session && !dataReady
-      ? authError ? 'R2 planner not loaded' : 'Loading your private planner…'
+      ? authError ? 'Your planner needs attention' : 'Loading your planner…'
       : saveStatus;
+  const notification = !session
+    ? { title: 'Welcome to your planner', message: 'Sign in to see updates about your plans.' }
+    : !isOnline
+      ? { title: 'You’re offline', message: 'Reconnect to keep your planner up to date.' }
+      : authError
+        ? { title: 'Planner needs attention', message: 'We could not complete the latest action. Please retry.' }
+        : !dataReady
+          ? { title: 'Getting your plan ready', message: `Loading your ${selectedYear} plan.` }
+          : saveStatus.startsWith('Saving')
+            ? { title: 'Saving your changes', message: `Updating your ${selectedYear} plan.` }
+            : { title: 'Your plan is up to date', message: `Your ${selectedYear} plan is ready.` };
+  const accountName = session?.user?.user_metadata?.full_name || planner.name || 'Your planner profile';
   const isMoreTab = activeTab === 'more';
   const isMoreHome = isMoreTab && moreSection === 'home';
 
@@ -928,10 +988,74 @@ function PlannerPage() {
           <img className="planner-brand-logo" src="/logo/logo2.jpeg" alt="" />
           <span>PAZ <span className="planner-brand-light">PLANNER</span></span>
         </a>
-        <div className="planner-topbar-actions">
+        <div className="planner-topbar-actions" ref={headerMenuRef}>
           {session && <span className="planner-saved-indicator"><i />{displaySaveStatus}</span>}
-          {installPrompt && <button className="planner-install-button" type="button" onClick={installApp} disabled={installing}>{installing ? 'Opening…' : 'Install app'}</button>}
-          {session && <button className="planner-account-button" type="button" onClick={() => setDialog({ type: 'signOut' })}>Sign out</button>}
+          {!isInstalled && (
+            <button className="planner-install-button" type="button" onClick={installApp} disabled={installing}>
+              {installing ? 'Opening…' : 'Install app'}
+            </button>
+          )}
+          <button
+            type="button"
+            className="planner-icon-button"
+            aria-label="Notifications"
+            aria-haspopup="dialog"
+            aria-expanded={headerMenu === 'notifications'}
+            aria-controls="planner-notifications-menu"
+            onClick={() => setHeaderMenu((current) => current === 'notifications' ? null : 'notifications')}
+          >
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0" />
+            </svg>
+            {(authError || !isOnline) && <span className="planner-notification-dot" aria-hidden="true" />}
+          </button>
+          {headerMenu === 'notifications' && (
+            <section className="planner-menu-popover" id="planner-notifications-menu" role="dialog" aria-label="Notifications">
+              <p className="planner-menu-eyebrow">NOTIFICATIONS</p>
+              <article className="planner-notification-item">
+                <span className={`planner-notification-mark ${authError || !isOnline ? 'needs-attention' : ''}`} aria-hidden="true" />
+                <div>
+                  <strong>{notification.title}</strong>
+                  <p>{notification.message}</p>
+                </div>
+              </article>
+            </section>
+          )}
+          <button
+            type="button"
+            className="planner-icon-button"
+            aria-label="Account and profile"
+            aria-haspopup="dialog"
+            aria-expanded={headerMenu === 'account'}
+            aria-controls="planner-account-menu"
+            onClick={() => setHeaderMenu((current) => current === 'account' ? null : 'account')}
+          >
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="12" cy="8" r="3.5" />
+              <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+            </svg>
+          </button>
+          {headerMenu === 'account' && (
+            <section className="planner-menu-popover planner-account-popover" id="planner-account-menu" role="dialog" aria-label="Account and profile">
+              {session ? (
+                <>
+                  <p className="planner-menu-eyebrow">PROFILE</p>
+                  <strong className="planner-profile-name">{accountName}</strong>
+                  <p className="planner-profile-email">{session.user?.email}</p>
+                  <button type="button" className="planner-menu-action" onClick={() => { setHeaderMenu(null); setDialog({ type: 'signOut' }); }}>
+                    Sign out
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="planner-menu-eyebrow">ACCOUNT</p>
+                  <p className="planner-menu-copy">Sign in to continue to your planner.</p>
+                  <button type="button" className="planner-menu-action" onClick={() => openAuthForm('login')}>Sign in</button>
+                  <button type="button" className="planner-menu-action secondary" onClick={() => openAuthForm('signup')}>Create an account</button>
+                </>
+              )}
+            </section>
+          )}
         </div>
       </header>
 
@@ -1018,7 +1142,7 @@ function PlannerPage() {
           {!isMoreTab && authError && <p className="planner-alert planner-dashboard-alert" role="alert">{authError}</p>}
           {!isMoreTab && session && dataReady && authError && (
             <button type="button" className="planner-retry-button" onClick={() => setRetrySave((current) => current + 1)}>
-              Retry saving to R2
+                Retry saving your plan
             </button>
           )}
           {!isMoreTab && session && !dataReady && isOnline && (
