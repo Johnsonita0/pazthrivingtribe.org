@@ -154,7 +154,7 @@
 .planner-footer { margin: 0; padding: 0 20px 20px; color: #738078; text-align: center; font-size: 9px; letter-spacing: .14em; }
 .planner-footer span { margin: 0 6px; color: #92ae93; }
 .planner-dashboard-footer { display: grid; justify-items: center; gap: 9px; padding: 8px 20px calc(96px + env(safe-area-inset-bottom)); font-size: 9px; letter-spacing: .12em; }
-.planner-footer-coach { display: flex; align-items: center; gap: 8px; color: var(--planner-green-dark); font-size: 11px; font-weight: 700; letter-spacing: 0; }
+.planner-footer-coach { display: flex; flex-direction: column; align-items: center; gap: 4px; color: var(--planner-green-dark); font-size: 11px; font-weight: 700; letter-spacing: 0; }
 .planner-footer-coach span { margin: 0; color: inherit; }
 .planner-footer-coach img { width: 34px; height: 34px; border: 1px solid #dce8e0; border-radius: 50%; object-fit: cover; }
 .planner-dashboard-footer i { margin: 0 6px; color: #92ae93; font-style: normal; }
