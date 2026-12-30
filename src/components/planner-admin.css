@@ -543,6 +543,157 @@
   color: #64748b;
 }
 
+.planner-admin-answer-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.planner-admin-answer-heading h4 {
+  margin-bottom: 0;
+}
+
+.planner-admin-answer-heading label {
+  display: grid;
+  min-width: 120px;
+  gap: 5px;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
+.planner-admin-answer-heading select {
+  min-height: 38px;
+  padding: 7px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #1e293b;
+  font: inherit;
+}
+
+.planner-admin-detail-tabs {
+  display: flex;
+  gap: 5px;
+  margin: 17px 0 0;
+  overflow-x: auto;
+  border-bottom: 1px solid #dce8e1;
+}
+
+.planner-admin-detail-tabs button {
+  flex: 0 0 auto;
+  padding: 10px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #64748b;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.planner-admin-detail-tabs button.is-active {
+  border-bottom-color: #1c6d5d;
+  color: #14532d;
+}
+
+.planner-admin-detail-tabs button:focus-visible,
+.planner-admin-detail-panel button:focus-visible {
+  outline: 2px solid #1c6d5d;
+  outline-offset: 2px;
+}
+
+.planner-admin-detail-panel {
+  min-height: 120px;
+  padding: 15px 0 2px;
+}
+
+.planner-admin-detail-panel > div > button {
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid #b9d7c6;
+  border-radius: 8px;
+  background: #f2faf5;
+  color: #14532d;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.planner-admin-answers h4 {
+  margin: 5px 0 10px;
+  color: #12392e;
+  font-size: 0.95rem;
+}
+
+.planner-admin-answers h4:not(:first-child) {
+  margin-top: 19px;
+}
+
+.planner-admin-answer-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.planner-admin-answer {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.8fr) minmax(0, 1.4fr);
+  gap: 14px;
+  padding: 11px 12px;
+  border-bottom: 1px solid #edf1f4;
+}
+
+.planner-admin-answer:last-child {
+  border-bottom: 0;
+}
+
+.planner-admin-answer dt {
+  color: #475569;
+  font-size: 0.79rem;
+  font-weight: 800;
+}
+
+.planner-admin-answer dd {
+  min-width: 0;
+  margin: 0;
+  color: #1e293b;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.planner-admin-saved-goals {
+  display: grid;
+  gap: 9px;
+}
+
+.planner-admin-saved-goal {
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+}
+
+.planner-admin-saved-goal .planner-admin-answer-list {
+  border: 0;
+  border-radius: 0;
+}
+
+.planner-admin-signature {
+  display: block;
+  max-width: min(280px, 100%);
+  max-height: 100px;
+  object-fit: contain;
+  object-position: left center;
+}
+
 .planner-admin-email-section {
   margin-top: 18px;
   padding-top: 16px;
@@ -614,5 +765,23 @@
     grid-template-columns: 82px minmax(0, 1fr) 38px;
     gap: 6px;
     font-size: 0.68rem;
+  }
+
+  .planner-admin-answer-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .planner-admin-answer-heading label {
+    width: 100%;
+  }
+
+  .planner-admin-answer-heading select {
+    width: 100%;
+  }
+
+  .planner-admin-answer {
+    grid-template-columns: 1fr;
+    gap: 4px;
   }
 }

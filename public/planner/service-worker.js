@@ -41,7 +41,7 @@ self.addEventListener('push', (event) => {
     && !payload.icon.startsWith('//')
     ? payload.icon
     : '/planner/icon-192.png';
-  event.waitUntil(self.registration.showNotification(payload.title || 'Mentor Charles | PAZ Planner', {
+  event.waitUntil(self.registration.showNotification('Mentor Charles | PAZ Planner', {
     body: payload.body || 'A moment to check in with your growth plan.',
     icon: notificationIcon,
     badge: '/planner/icon-192.png',

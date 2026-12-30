@@ -430,6 +430,215 @@ function getLastLoginLabel(lastSignInAt, now) {
   return `Last login ${days} day${days === 1 ? "" : "s"} ago`;
 }
 
+const plannerAdminLifeQuestions = [
+  "What are five things I am grateful for in {year}?",
+  "What are my three biggest achievements this year?",
+  "What did I learn about myself?",
+  "What was my biggest challenge, and how did I handle it?",
+  "What opportunities did I miss, and why?",
+  "What am I proud of?",
+  "If I could change three things about {year}, what would they be?",
+];
+const plannerAdminLifeAreas = [
+  "Spiritual growth and relationship with God",
+  "Academic performance and discipline",
+  "Character and integrity",
+  "Respect and relationship with family",
+  "Friendships and relationships",
+  "Time management and responsibility",
+  "Physical health and fitness",
+  "Digital habits and screen time",
+  "Personal skills and talents",
+  "Contribution to others and community",
+];
+const plannerAdminGrowthPrompts = [
+  "My {year} spiritual goals",
+  "My academic goals",
+  "Three qualities I want to develop",
+  "My relationship goals",
+  "My skill-development goal",
+  "My health and lifestyle goals",
+  "My contribution to others in {year}",
+];
+const plannerAdminAccountabilityQuestions = [
+  "Who can help me stay accountable?",
+  "How often will I review my progress?",
+  "What will I do when I experience setbacks?",
+  "When will I review my goals?",
+];
+
+function plannerAdminAnswer(value) {
+  return typeof value === "string" && value.trim() ? value : "Not answered";
+}
+
+function plannerAdminGoalHasAnswers(goal) {
+  return [
+    goal.goal,
+    goal.action,
+    goal.goalDueDate,
+    goal.growthMilestone,
+    goal.growthMilestoneDueDate,
+    goal.growthAchievement,
+  ].some((value) => typeof value === "string" && value.trim());
+}
+
+function plannerAdminStatus(value) {
+  return ({
+    "not-started": "Not started",
+    "in-progress": "In progress",
+    achieved: "Achieved",
+  })[value] || value;
+}
+
+function PlannerAdminSavedAnswers({ plan, section }) {
+  if (!plan) return <p className="planner-admin-empty">Choose a saved year to view its answers.</p>;
+
+  const year = Number(plan.year) || new Date().getFullYear();
+  const renderAnswer = (label, value, key = label) => (
+    <div className="planner-admin-answer" key={key}>
+      <dt>{label}</dt>
+      <dd>{plannerAdminAnswer(value)}</dd>
+    </div>
+  );
+
+  if (section === "life") {
+    return (
+      <div className="planner-admin-answers">
+        <h4>My reflections · {year}</h4>
+        <dl className="planner-admin-answer-list">
+          {renderAnswer("My name", plan.name)}
+          {renderAnswer("Gender", plan.gender)}
+          {renderAnswer(`My theme for ${year}`, plan.theme)}
+          {plannerAdminLifeQuestions.map((question, index) => renderAnswer(
+            question.replace("{year}", String(year - 1)),
+            plan.review?.[index],
+            `reflection-${index}`,
+          ))}
+          {renderAnswer(`My biggest lesson from ${year - 1}`, plan.lesson)}
+        </dl>
+        <h4>Life areas and ratings</h4>
+        <dl className="planner-admin-answer-list">
+          {plannerAdminLifeAreas.map((area, index) => renderAnswer(
+            area,
+            plan.ratings?.[index] ? `${plan.ratings[index]} / 5` : "",
+            `rating-${index}`,
+          ))}
+          {(plan.focusAreas || []).map((area, index) => renderAnswer(
+            `Area needing my attention ${index + 1}`,
+            area,
+            `focus-${index}`,
+          ))}
+        </dl>
+      </div>
+    );
+  }
+
+  if (section === "year") {
+    return (
+      <div className="planner-admin-answers">
+        <h4>My goals · {year}</h4>
+        {plan.goals?.some(plannerAdminGoalHasAnswers) ? (
+          <div className="planner-admin-saved-goals">
+            {plan.goals.filter(plannerAdminGoalHasAnswers).map((goal, index) => (
+              <article className="planner-admin-saved-goal" key={`goal-${index}`}>
+                <dl className="planner-admin-answer-list">
+                  {renderAnswer("My goal", goal.goal, `goal-${index}`)}
+                  {renderAnswer("Action I will take", goal.action, `action-${index}`)}
+                  {renderAnswer("Estimated achievement date", goal.goalDueDate, `goal-date-${index}`)}
+                  {renderAnswer("Progress status", plannerAdminStatus(goal.goalStatus), `goal-status-${index}`)}
+                </dl>
+              </article>
+            ))}
+          </div>
+        ) : <p className="planner-admin-empty">No goals have been saved.</p>}
+        <dl className="planner-admin-answer-list">
+          {renderAnswer("My first step towards achieving these goals", plan.firstStep)}
+          {renderAnswer("I will stop doing", (plan.stop || []).filter(Boolean).join("\n"))}
+          {renderAnswer("I will start doing", (plan.start || []).filter(Boolean).join("\n"))}
+          {renderAnswer("I will continue doing", (plan.continue || []).filter(Boolean).join("\n"))}
+        </dl>
+        <h4>Accountability and declaration</h4>
+        <dl className="planner-admin-answer-list">
+          {plannerAdminAccountabilityQuestions.map((question, index) => renderAnswer(
+            question,
+            plan.accountability?.[index],
+            `accountability-${index}`,
+          ))}
+          {renderAnswer("Declaration", plan.declarationAgreed ? "Affirmed" : "Not affirmed")}
+          {renderAnswer("My word for the year", plan.word)}
+          {renderAnswer("Date and time signed", plan.signedDate)}
+          <div className="planner-admin-answer">
+            <dt>Signature</dt>
+            <dd>{plan.signature
+              ? <img className="planner-admin-signature" src={plan.signature} alt="Saved planner signature" />
+              : "No signature saved"}</dd>
+          </div>
+        </dl>
+      </div>
+    );
+  }
+
+  const focusMilestones = (plan.focusAreas || [])
+    .map((area, index) => ({ area, index }))
+    .filter(({ area, index }) => [
+      area,
+      plan.focusMilestones?.[index],
+      plan.focusMilestoneDueDates?.[index],
+    ].some((value) => typeof value === "string" && value.trim()));
+  const growthGoals = (plan.goals || []).filter(plannerAdminGoalHasAnswers);
+
+  return (
+    <div className="planner-admin-answers">
+      <h4>My growth reflections · {year}</h4>
+      <dl className="planner-admin-answer-list">
+        {plannerAdminGrowthPrompts.map((prompt, index) => (
+          <div className="planner-admin-answer" key={`growth-${index}`}>
+            <dt>{prompt.replace("{year}", String(year))}</dt>
+            <dd>{index === 2
+              ? (plan.qualities || []).map((quality, qualityIndex) => `Quality ${qualityIndex + 1}: ${plannerAdminAnswer(quality)}`).join("\n")
+              : plannerAdminAnswer(plan.growth?.[index])}</dd>
+          </div>
+        ))}
+      </dl>
+      <h4>Growth milestones</h4>
+      {!focusMilestones.length && !growthGoals.length ? (
+        <p className="planner-admin-empty">No growth milestones have been saved.</p>
+      ) : (
+        <div className="planner-admin-saved-goals">
+          {focusMilestones.map(({ area, index }) => (
+            <article className="planner-admin-saved-goal" key={`focus-milestone-${index}`}>
+              <dl className="planner-admin-answer-list">
+                {renderAnswer("My Life focus area", area, `focus-area-${index}`)}
+                {renderAnswer("Milestone", plan.focusMilestones?.[index], `focus-milestone-${index}`)}
+                {renderAnswer("Estimated achievement date", plan.focusMilestoneDueDates?.[index], `focus-date-${index}`)}
+                {renderAnswer("Progress status", plannerAdminStatus(plan.focusMilestoneStatuses?.[index]), `focus-status-${index}`)}
+              </dl>
+            </article>
+          ))}
+          {growthGoals.map((goal, index) => {
+            const focusIndex = Number(goal.growthFocusIndex);
+            const focusArea = goal.growthFocusIndex !== "" && Number.isInteger(focusIndex)
+              ? plan.focusAreas?.[focusIndex]
+              : "";
+            return (
+              <article className="planner-admin-saved-goal" key={`goal-growth-${index}`}>
+                <dl className="planner-admin-answer-list">
+                  {renderAnswer("Current Year goal", goal.goal, `growth-goal-${index}`)}
+                  {renderAnswer("My Life focus this goal supports", focusArea, `growth-focus-${index}`)}
+                  {renderAnswer("Growth milestone", goal.growthMilestone, `growth-milestone-${index}`)}
+                  {renderAnswer("Estimated achievement date", goal.growthMilestoneDueDate, `growth-date-${index}`)}
+                  {renderAnswer("Progress status", plannerAdminStatus(goal.growthMilestoneStatus), `growth-status-${index}`)}
+                  {renderAnswer("Achievement or effect I expect", goal.growthAchievement, `growth-achievement-${index}`)}
+                </dl>
+              </article>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PlannerAdminPanel({ session, onCountChange }) {
   const [users, setUsers] = useState([]);
   const [usersLoading, setUsersLoading] = useState(true);
@@ -441,6 +650,11 @@ function PlannerAdminPanel({ session, onCountChange }) {
   const [userDetails, setUserDetails] = useState(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState("");
+  const [activePlanDetailTab, setActivePlanDetailTab] = useState("life");
+  const [selectedPlanYear, setSelectedPlanYear] = useState("");
+  const [plannerYearDetails, setPlannerYearDetails] = useState(null);
+  const [plannerYearDetailsLoading, setPlannerYearDetailsLoading] = useState(false);
+  const [plannerYearDetailsError, setPlannerYearDetailsError] = useState("");
   const [emailComposerOpen, setEmailComposerOpen] = useState(false);
   const [emailSubject, setEmailSubject] = useState("");
   const [emailMessage, setEmailMessage] = useState("");
@@ -450,6 +664,7 @@ function PlannerAdminPanel({ session, onCountChange }) {
   const dialogRef = useRef(null);
   const closeButtonRef = useRef(null);
   const detailRequestRef = useRef(0);
+  const plannerYearDetailsRequestRef = useRef(0);
   const token = session?.access_token || session?.accessToken || "";
   const filteredUsers = users.filter((user) => {
     const query = search.trim().toLowerCase();
@@ -457,6 +672,7 @@ function PlannerAdminPanel({ session, onCountChange }) {
       || String(user.displayName || "").toLowerCase().includes(query)
       || String(user.email || "").toLowerCase().includes(query);
   });
+  const selectedPlanSummary = userDetails?.plans?.find((plan) => String(plan.year) === selectedPlanYear);
 
   useEffect(() => {
     let active = true;
@@ -511,8 +727,11 @@ function PlannerAdminPanel({ session, onCountChange }) {
         setEmailError("");
         setEmailSuccess("");
       } else {
+        detailRequestRef.current += 1;
+        plannerYearDetailsRequestRef.current += 1;
         setSelectedUser(null);
         setUserDetails(null);
+        setPlannerYearDetails(null);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -525,17 +744,53 @@ function PlannerAdminPanel({ session, onCountChange }) {
   const closeDetails = () => {
     if (emailBusy) return;
     detailRequestRef.current += 1;
+    plannerYearDetailsRequestRef.current += 1;
     setSelectedUser(null);
     setUserDetails(null);
     setDetailsError("");
+    setPlannerYearDetails(null);
+    setPlannerYearDetailsError("");
     setEmailComposerOpen(false);
+  };
+
+  const loadPlannerYearDetails = async (userId, year, modalRequestId) => {
+    const requestId = ++plannerYearDetailsRequestRef.current;
+    setSelectedPlanYear(String(year));
+    setPlannerYearDetails(null);
+    setPlannerYearDetailsError("");
+    setPlannerYearDetailsLoading(true);
+    try {
+      const response = await fetch(
+        `/api/admin-planner?userId=${encodeURIComponent(userId)}&year=${encodeURIComponent(year)}`,
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Could not load saved planner answers.");
+      if (modalRequestId === detailRequestRef.current && requestId === plannerYearDetailsRequestRef.current) {
+        setPlannerYearDetails(result.plan || null);
+      }
+    } catch (error) {
+      if (modalRequestId === detailRequestRef.current && requestId === plannerYearDetailsRequestRef.current) {
+        setPlannerYearDetailsError(error?.message || "Could not load saved planner answers.");
+      }
+    } finally {
+      if (modalRequestId === detailRequestRef.current && requestId === plannerYearDetailsRequestRef.current) {
+        setPlannerYearDetailsLoading(false);
+      }
+    }
   };
 
   const openUserDetails = async (user) => {
     const requestId = ++detailRequestRef.current;
+    plannerYearDetailsRequestRef.current += 1;
     setSelectedUser(user);
     setUserDetails(null);
     setDetailsError("");
+    setActivePlanDetailTab("life");
+    setSelectedPlanYear("");
+    setPlannerYearDetails(null);
+    setPlannerYearDetailsError("");
+    setPlannerYearDetailsLoading(false);
     setEmailComposerOpen(false);
     setEmailSubject("");
     setEmailMessage("");
@@ -552,7 +807,13 @@ function PlannerAdminPanel({ session, onCountChange }) {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || "Could not load this planner account.");
-      if (requestId === detailRequestRef.current) setUserDetails(result);
+      if (requestId === detailRequestRef.current) {
+        setUserDetails(result);
+        const latestYear = result.plans?.[0]?.year;
+        if (Number.isInteger(latestYear)) {
+          await loadPlannerYearDetails(user.userId, latestYear, requestId);
+        }
+      }
     } catch (error) {
       if (requestId === detailRequestRef.current) {
         setDetailsError(error?.message || "Could not load this planner account.");
@@ -725,7 +986,7 @@ function PlannerAdminPanel({ session, onCountChange }) {
               {userDetails?.user && (
                 <>
                   <p className="planner-admin-privacy-note">
-                    This admin view contains profile details and progress only. Private reflections, goal text, and signatures are not shown.
+                    Authorized admins and coaches can review these saved answers to support the member and follow up on their goals. Authentication credentials and notification subscriptions are never shown.
                   </p>
                   <div className="planner-admin-profile-grid">
                     <div><span>Email</span><strong>{userDetails.user.email || "Not available"}</strong></div>
@@ -734,32 +995,99 @@ function PlannerAdminPanel({ session, onCountChange }) {
                     <div><span>Last sign-in</span><strong>{userDetails.user.lastSignInAt ? new Date(userDetails.user.lastSignInAt).toLocaleString() : "No sign-in recorded"}</strong></div>
                   </div>
                   <div className="planner-admin-years">
-                    <h4>Saved annual plans</h4>
+                    <div className="planner-admin-answer-heading">
+                      <h4>Saved planner answers</h4>
+                      {userDetails.plans?.length > 0 && (
+                        <label>
+                          <span>Plan year</span>
+                          <select
+                            value={selectedPlanYear}
+                            onChange={(event) => {
+                              if (event.target.value) {
+                                loadPlannerYearDetails(selectedUser.userId, Number(event.target.value), detailRequestRef.current);
+                              }
+                            }}
+                          >
+                            {!selectedPlanYear && <option value="" disabled>Select a year…</option>}
+                            {userDetails.plans.map((plan) => <option key={plan.year} value={plan.year}>{plan.year}</option>)}
+                          </select>
+                        </label>
+                      )}
+                    </div>
                     {!userDetails.plans?.length ? (
                       <p className="planner-admin-empty">No annual plans have been saved yet.</p>
-                    ) : userDetails.plans.map((plan) => (
-                      <article className="planner-admin-year-card" key={plan.year}>
-                        <div className="planner-admin-year-heading">
-                          <div><strong>{plan.year}</strong><span>{plan.theme ? `Theme: ${plan.theme}` : "No theme saved"}</span></div>
-                          <b>{plan.progress?.total?.percent ?? 0}% overall</b>
-                        </div>
-                        {[
-                          ["life", "My Life"],
-                          ["year", "Current Year"],
-                          ["growth", "My Growth"],
-                        ].map(([key, label]) => {
-                          const progress = plan.progress?.[key] || { percent: 0, completed: 0, total: 0 };
-                          return (
-                            <div className="planner-admin-progress" key={key}>
-                              <span>{label}</span>
-                              <div className="planner-admin-progress-track"><i style={{ width: `${progress.percent}%` }} /></div>
-                              <b>{progress.percent}%</b>
+                    ) : (
+                      <>
+                        {selectedPlanSummary && (
+                          <article className="planner-admin-year-card">
+                            <div className="planner-admin-year-heading">
+                              <div><strong>{selectedPlanSummary.year}</strong><span>{selectedPlanSummary.theme ? `Theme: ${selectedPlanSummary.theme}` : "No theme saved"}</span></div>
+                              <b>{selectedPlanSummary.progress?.total?.percent ?? 0}% overall</b>
                             </div>
-                          );
-                        })}
-                        <small>{plan.progress?.goalsActionable || 0} actionable goals of {plan.progress?.goalsNamed || 0} started</small>
-                      </article>
-                    ))}
+                            {[
+                              ["life", "My Life"],
+                              ["year", "Current Year"],
+                              ["growth", "My Growth"],
+                            ].map(([key, label]) => {
+                              const progress = selectedPlanSummary.progress?.[key] || { percent: 0, completed: 0, total: 0 };
+                              return (
+                                <div className="planner-admin-progress" key={key}>
+                                  <span>{label}</span>
+                                  <div className="planner-admin-progress-track"><i style={{ width: `${progress.percent}%` }} /></div>
+                                  <b>{progress.percent}%</b>
+                                </div>
+                              );
+                            })}
+                            <small>{selectedPlanSummary.progress?.goalsActionable || 0} actionable goals of {selectedPlanSummary.progress?.goalsNamed || 0} started</small>
+                          </article>
+                        )}
+                        <div className="planner-admin-detail-tabs" role="tablist" aria-label="Saved planner sections">
+                          {[
+                            ["life", "My Life"],
+                            ["year", "Current Year"],
+                            ["growth", "My Growth"],
+                          ].map(([key, label]) => (
+                            <button
+                              type="button"
+                              id={`planner-admin-detail-${key}-tab`}
+                              role="tab"
+                              aria-selected={activePlanDetailTab === key}
+                              aria-controls="planner-admin-detail-panel"
+                              className={activePlanDetailTab === key ? "is-active" : ""}
+                              key={key}
+                              onClick={() => setActivePlanDetailTab(key)}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                        <section
+                          id="planner-admin-detail-panel"
+                          className="planner-admin-detail-panel"
+                          role="tabpanel"
+                          aria-labelledby={`planner-admin-detail-${activePlanDetailTab}-tab`}
+                        >
+                          {plannerYearDetailsLoading && <p className="planner-admin-empty" role="status">Loading saved answers…</p>}
+                          {plannerYearDetailsError && (
+                            <div>
+                              <p className="planner-admin-error" role="alert">{plannerYearDetailsError}</p>
+                              <button
+                                type="button"
+                                onClick={() => loadPlannerYearDetails(selectedUser.userId, Number(selectedPlanYear), detailRequestRef.current)}
+                              >
+                                Retry loading answers
+                              </button>
+                            </div>
+                          )}
+                          {!plannerYearDetailsLoading && !plannerYearDetailsError && (
+                            <PlannerAdminSavedAnswers
+                              plan={plannerYearDetails?.year === Number(selectedPlanYear) ? plannerYearDetails : null}
+                              section={activePlanDetailTab}
+                            />
+                          )}
+                        </section>
+                      </>
+                    )}
                   </div>
                   <div className="planner-admin-email-section">
                     {!emailComposerOpen ? (

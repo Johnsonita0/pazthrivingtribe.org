@@ -10,7 +10,6 @@ import './PlannerPage.css';
 const PLANNER_API_URL = (import.meta.env.VITE_PLANNER_API_URL || '').replace(/\/$/, '');
 const plannerApiUrl = `${PLANNER_API_URL}/api/planner-data`;
 const plannerPushApiUrl = `${PLANNER_API_URL}/api/planner-push`;
-const plannerStepRemindersApiUrl = `${PLANNER_API_URL}/api/planner-step-reminders`;
 const plannerAccountWelcomeApiUrl = `${PLANNER_API_URL}/api/planner-account-welcome`;
 const plannerMemoryVerseApiUrl = `${PLANNER_API_URL}/api/planner-memory-verse`;
 const DEFAULT_PLAN_YEAR = new Date().getFullYear() + 1;
@@ -1169,7 +1168,6 @@ function PlannerPage() {
   const plannerKey = userId ? `${userId}:${selectedYear}` : null;
   const availableYearKey = availableYears.join(',');
   const plannerGuideStep = dataReady ? getNextPlannerGuideStep(planner) : null;
-  const reminderSyncKey = useRef('');
   useEffect(() => {
     if (!userId || !dataReady || loadedPlanKey !== plannerKey) {
       return undefined;
@@ -1217,90 +1215,6 @@ function PlannerPage() {
       window.clearTimeout(guideTimer);
     };
   }, [userId, dataReady, loadedPlanKey, plannerKey, plannerGuideStep]);
-
-  useEffect(() => {
-    const savedPlan = saveStatus.startsWith(`Loaded your ${selectedYear} plan`)
-      || saveStatus.startsWith(`Your ${selectedYear} plan is ready`)
-      || saveStatus.startsWith(`Saved your ${selectedYear} plan`);
-    if (
-      !userId
-      || !session?.access_token
-      || !dataReady
-      || loadedPlanKey !== plannerKey
-      || !isOnline
-      || pushStatus !== 'enabled'
-      || !savedPlan
-    ) return undefined;
-
-    const signature = [
-      userId,
-      selectedYear,
-      planner.lifeSetupComplete,
-      planner.yearSetupComplete,
-      planner.growthSetupComplete,
-      plannerGuideStep?.id || 'complete'
-    ].join(':');
-    if (reminderSyncKey.current === signature) return undefined;
-
-    let active = true;
-    const syncStepReminders = async () => {
-      const headers = {
-        Authorization: `Bearer ${session.access_token}`,
-        'Content-Type': 'application/json'
-      };
-      try {
-        for (const step of PLANNER_GUIDE_STEPS) {
-          if (!step.isComplete(planner)) continue;
-          const response = await fetch(plannerStepRemindersApiUrl, {
-            method: 'DELETE',
-            headers,
-            body: JSON.stringify({ year: selectedYear, step: step.id, completed: true })
-          });
-          const result = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(result.error || 'Could not update your planner step reminders.');
-        }
-        if (plannerGuideStep) {
-          const response = await fetch(plannerStepRemindersApiUrl, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({ year: selectedYear, step: plannerGuideStep.id })
-          });
-          const result = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(result.error || 'Could not schedule your planner step reminder.');
-        }
-      } catch (error) {
-        if (!active) return;
-        console.error('Could not sync planner step reminders:', error);
-        queueNotification(
-          `planner-step-reminder-${selectedYear}`,
-          'Step reminder needs attention',
-          error?.message || 'Could not update your planner step reminders.',
-          'warning'
-        );
-      }
-    };
-    const timer = window.setTimeout(() => {
-      reminderSyncKey.current = signature;
-      syncStepReminders();
-    }, 1200);
-    return () => {
-      active = false;
-      window.clearTimeout(timer);
-    };
-  }, [
-    userId,
-    session?.access_token,
-    dataReady,
-    loadedPlanKey,
-    plannerKey,
-    isOnline,
-    pushStatus,
-    planner,
-    plannerGuideStep,
-    saveStatus,
-    selectedYear,
-    queueNotification
-  ]);
 
   useEffect(() => {
     if (!userId || !session?.access_token || !isOnline) return undefined;
@@ -3492,7 +3406,7 @@ function PlannerPage() {
             <img src="/mentor-charles-robot.png" alt="" />
             <p className="planner-eyebrow">A GENTLE NUDGE FROM MENTOR CHARLES</p>
             <h2 id="planner-notification-prompt-title">Would a reminder help?</h2>
-            <p>With your permission, Mentor Charles can send one reminder if your current planner step is still unfinished after 10 minutes. You can change notification settings anytime.</p>
+            <p>With your permission, Mentor Charles can send weekly check-ins and goal or milestone deadline reminders, even when the planner is closed. You can change notification settings anytime.</p>
             {notificationPermission === 'denied' && (
               <div className="planner-notification-help">
                 <strong>Notifications are blocked in your browser.</strong>
