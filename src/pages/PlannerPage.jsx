@@ -2614,7 +2614,7 @@ function PlannerPage() {
                 <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-3-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.64 0 20.2 0 24s.92 7.36 2.55 10.78l7.98-6.19Z" />
                 <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.92-5.8l-7.74-6c-2.13 1.43-4.86 2.27-8.18 2.27-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z" />
               </svg>
-              Continue with Google
+              Sign up or sign in with Google
             </button>
             <p className="planner-auth-switch">
               {authMode === 'signup' ? 'Already have a planner?' : 'New to the planner?'}{' '}
