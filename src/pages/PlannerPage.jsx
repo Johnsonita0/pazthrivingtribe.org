@@ -1769,7 +1769,7 @@ function PlannerPage() {
               <h3>{book.title}</h3>
               <p>{book.description || 'Discover this book in the PAZ Shop.'}</p>
               <a className="planner-shop-book-link" href={getShopBookUrl(book)} target="_blank" rel="noopener noreferrer" title="Opens the PAZ Shop in a new browser tab">
-                {getShopBookActionLabel(book)} <span aria-hidden="true">↗</span>
+                {getShopBookActionLabel(book)}
               </a>
             </div>
           </article>
