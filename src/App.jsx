@@ -317,10 +317,30 @@ function AdminTabBar({ selectedTab, onChangeTab }) {
   );
 }
 
-function HomeHelpModal({ context, services }) {
+const HOME_HELP_GUIDE_KEY_PREFIX = 'paz-home-help-guide-seen-v1';
+
+function hasSeenHomeHelpGuide(userId) {
+  try {
+    return window.localStorage.getItem(`${HOME_HELP_GUIDE_KEY_PREFIX}:${userId}`) === 'true';
+  } catch (error) {
+    console.warn('Mentor Charles home guide state could not be read.', error);
+    return false;
+  }
+}
+
+function rememberHomeHelpGuide(userId) {
+  try {
+    window.localStorage.setItem(`${HOME_HELP_GUIDE_KEY_PREFIX}:${userId}`, 'true');
+  } catch (error) {
+    console.warn('Mentor Charles home guide state could not be saved.', error);
+  }
+}
+
+function HomeHelpModal({ context, services, session }) {
   const [isVisible, setIsVisible] = useState(false);
   const [step, setStep] = useState(0);
   const [isDismissed, setIsDismissed] = useState(false);
+  const userId = session?.user?.id;
   const localHour = Number(new Intl.DateTimeFormat(undefined, {
     hour: '2-digit',
     hourCycle: 'h23'
@@ -348,9 +368,16 @@ function HomeHelpModal({ context, services }) {
   const greeting = `Hi. ${timeGreeting}. My name is Mentor Charles. How can I help you today?`;
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setIsVisible(true), 8000);
+    setIsVisible(false);
+    setStep(0);
+    setIsDismissed(false);
+    if (!userId || hasSeenHomeHelpGuide(userId)) return undefined;
+    const timer = window.setTimeout(() => {
+      rememberHomeHelpGuide(userId);
+      setIsVisible(true);
+    }, 4000);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     if (!isVisible) return undefined;
@@ -363,7 +390,12 @@ function HomeHelpModal({ context, services }) {
     };
   }, [isVisible]);
 
-  if (!isVisible || isDismissed) return null;
+  const dismissGuide = () => {
+    rememberHomeHelpGuide(userId);
+    setIsDismissed(true);
+  };
+
+  if (!userId || !isVisible || isDismissed) return null;
 
   return (
     <aside className={`home-help-guide ${context === 'booking' ? 'home-help-guide-booking' : ''}`} aria-label="Mentor Charles PAZ guide">
@@ -373,7 +405,7 @@ function HomeHelpModal({ context, services }) {
             type="button"
             className="home-help-dismiss"
             aria-label="Dismiss Mentor Charles guide"
-            onClick={() => setIsDismissed(true)}
+            onClick={dismissGuide}
           >
             <i className="fa-solid fa-xmark" aria-hidden="true"></i>
           </button>
@@ -391,7 +423,7 @@ function HomeHelpModal({ context, services }) {
                 key={service.title}
                 to={service.path}
                 className="home-help-service-link"
-                onClick={() => setIsDismissed(true)}
+                onClick={dismissGuide}
               >
                 <span className="home-help-service-icon" aria-hidden="true">
                   <i className={service.icon}></i>
@@ -410,7 +442,7 @@ function HomeHelpModal({ context, services }) {
             type="button"
             className="home-help-dismiss home-help-dismiss-next"
             aria-label="Dismiss Mentor Charles guide"
-            onClick={() => setIsDismissed(true)}
+            onClick={dismissGuide}
           >
             <i className="fa-solid fa-xmark" aria-hidden="true"></i>
           </button>
@@ -5976,6 +6008,7 @@ function AppApplication() {
             key={isStoreRoute ? 'shop' : location.pathname === '/book-session' ? 'booking' : 'home'}
             context={isStoreRoute ? 'shop' : location.pathname === '/book-session' ? 'booking' : 'home'}
             services={isStoreRoute ? shopHelpServices : location.pathname === '/book-session' ? bookingHelpServices : homeHelpServices}
+            session={session}
           />
         )}
 

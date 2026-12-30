@@ -1,10 +1,11 @@
-const CACHE_NAME = 'paz-planner-v6';
+const CACHE_NAME = 'paz-planner-v7';
 const APP_SHELL = [
   '/planner/',
   '/index.html',
   '/planner/manifest.webmanifest',
   '/planner/icon-192.png',
-  '/planner/icon-512.png'
+  '/planner/icon-512.png',
+  '/mentor-charles-robot.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -35,9 +36,14 @@ self.addEventListener('push', (event) => {
   const notificationUrl = typeof payload.url === 'string' && payload.url.startsWith('/planner/')
     ? payload.url
     : '/planner/';
-  event.waitUntil(self.registration.showNotification(payload.title || 'PAZ Growth Planner', {
+  const notificationIcon = typeof payload.icon === 'string'
+    && payload.icon.startsWith('/')
+    && !payload.icon.startsWith('//')
+    ? payload.icon
+    : '/planner/icon-192.png';
+  event.waitUntil(self.registration.showNotification(payload.title || 'Mentor Charles | PAZ Planner', {
     body: payload.body || 'A moment to check in with your growth plan.',
-    icon: '/planner/icon-192.png',
+    icon: notificationIcon,
     badge: '/planner/icon-192.png',
     tag: payload.tag || 'paz-planner-reminder',
     data: { url: notificationUrl }
@@ -61,7 +67,12 @@ self.addEventListener('notificationclick', (event) => {
         return false;
       }
     });
-    if (plannerClient) return plannerClient.focus();
+    if (plannerClient) {
+      if (typeof plannerClient.navigate !== 'function') return plannerClient.focus();
+      return plannerClient.navigate(targetUrl.href)
+        .then((client) => (client || plannerClient).focus())
+        .catch(() => plannerClient.focus());
+    }
     return self.clients.openWindow(targetUrl.href);
   }));
 });

@@ -10,11 +10,15 @@ import './PlannerPage.css';
 const PLANNER_API_URL = (import.meta.env.VITE_PLANNER_API_URL || '').replace(/\/$/, '');
 const plannerApiUrl = `${PLANNER_API_URL}/api/planner-data`;
 const plannerPushApiUrl = `${PLANNER_API_URL}/api/planner-push`;
+const plannerStepRemindersApiUrl = `${PLANNER_API_URL}/api/planner-step-reminders`;
 const plannerAccountWelcomeApiUrl = `${PLANNER_API_URL}/api/planner-account-welcome`;
 const plannerMemoryVerseApiUrl = `${PLANNER_API_URL}/api/planner-memory-verse`;
 const DEFAULT_PLAN_YEAR = new Date().getFullYear() + 1;
 const IDLE_SIGN_OUT_MS = 30 * 60 * 1000;
 const PENDING_ACCOUNT_WELCOME_KEY = 'paz-planner-pending-account-welcome';
+const PLANNER_INSTALLED_KEY = 'paz-planner-installed-v1';
+const PLANNER_GUIDE_SEEN_KEY_PREFIX = 'paz-planner-mentor-guide-seen-v1';
+const PLANNER_NOTIFICATION_PROMPT_KEY_PREFIX = 'paz-planner-notification-prompt-v1';
 const PLANNER_SOCIAL_LINKS = [
   ['Facebook', 'https://facebook.com/pazthrivingtribe', 'fa-facebook-f'],
   ['Instagram', 'https://instagram.com/pazthrivingtribe', 'fa-instagram'],
@@ -83,8 +87,43 @@ async function requestPlannerAccountWelcome(userId, year, accessToken) {
 
 function isPlannerInstalled() {
   if (typeof window === 'undefined') return false;
-  return window.matchMedia?.('(display-mode: standalone)').matches === true
-    || window.navigator.standalone === true;
+  if (window.matchMedia?.('(display-mode: standalone)').matches === true || window.navigator.standalone === true) {
+    return true;
+  }
+  try {
+    return window.localStorage.getItem(PLANNER_INSTALLED_KEY) === 'true';
+  } catch (error) {
+    console.warn('Planner installation state could not be read.', error);
+    return false;
+  }
+}
+
+function rememberPlannerInstalled() {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(PLANNER_INSTALLED_KEY, 'true');
+  } catch (error) {
+    console.warn('Planner installation state could not be saved.', error);
+  }
+}
+
+function readPlannerPreference(key, userId) {
+  if (typeof window === 'undefined' || !userId) return false;
+  try {
+    return window.localStorage.getItem(`${key}:${userId}`) === 'true';
+  } catch (error) {
+    console.warn('Planner guide preference could not be read.', error);
+    return false;
+  }
+}
+
+function savePlannerPreference(key, userId) {
+  if (typeof window === 'undefined' || !userId) return;
+  try {
+    window.localStorage.setItem(`${key}:${userId}`, 'true');
+  } catch (error) {
+    console.warn('Planner guide preference could not be saved.', error);
+  }
 }
 
 function isIosDevice() {
@@ -515,6 +554,48 @@ function hasSavedGrowthData(planner) {
   return values.some((value) => String(value ?? '').trim());
 }
 
+const PLANNER_GUIDE_STEPS = [
+  {
+    id: 'life',
+    tab: 'life',
+    title: 'My Life',
+    message: 'Start with an honest reflection. Complete your profile, reflections, ratings and focus areas, then save to continue.',
+    action: 'Open My Life',
+    isComplete: (planner) => planner.lifeSetupComplete === true
+  },
+  {
+    id: 'year',
+    tab: 'year',
+    title: 'Current Year',
+    message: 'Turn your reflection into an actionable plan. Add a goal and its next action, then save your Current Year plan.',
+    action: 'Open Current Year',
+    isComplete: (planner) => planner.yearSetupComplete === true
+  },
+  {
+    id: 'growth',
+    tab: 'growth',
+    title: 'My Growth',
+    message: 'Connect your goals to growth milestones and habits. Add what matters to you, then save your progress.',
+    action: 'Open My Growth',
+    isComplete: (planner) => planner.growthSetupComplete === true
+  }
+];
+
+function getNextPlannerGuideStep(planner) {
+  return PLANNER_GUIDE_STEPS.find((step) => !step.isComplete(planner)) || null;
+}
+
+function getPlannerLaunchState() {
+  if (typeof window === 'undefined') return {};
+  const params = new URLSearchParams(window.location.search);
+  const year = Number(params.get('year'));
+  const step = params.get('mentorStep');
+  return {
+    year: Number.isInteger(year) && year >= 1900 && year <= 2100 ? year : null,
+    step: ['life', 'year', 'growth'].includes(step) ? step : null
+  };
+}
+
 const PLANNER_ONBOARDING_SLIDES = [
   {
     id: 'life',
@@ -667,12 +748,18 @@ function PlannerPage() {
   const [session, setSession] = useState(null);
   const [authSessionReady, setAuthSessionReady] = useState(isSupabaseStub);
   const [plannerIntroVisible, setPlannerIntroVisible] = useState(true);
+  const [plannerGuideStage, setPlannerGuideStage] = useState('closed');
+  const [notificationPromptOpen, setNotificationPromptOpen] = useState(false);
   const updateSession = useCallback((nextSession) => {
     setSession(nextSession);
     if (nextSession) setPlannerIntroVisible(false);
+    else {
+      setPlannerGuideStage('closed');
+      setNotificationPromptOpen(false);
+    }
   }, []);
   const [planner, setPlanner] = useState(EMPTY_PLANNER);
-  const [selectedYear, setSelectedYear] = useState(DEFAULT_PLAN_YEAR);
+  const [selectedYear, setSelectedYear] = useState(() => getPlannerLaunchState().year || DEFAULT_PLAN_YEAR);
   const [memoryVerse, setMemoryVerse] = useState(null);
   const [memoryVerseLoading, setMemoryVerseLoading] = useState(true);
   const [memoryVerseError, setMemoryVerseError] = useState("");
@@ -681,7 +768,7 @@ function PlannerPage() {
   const [yearMenuOpen, setYearMenuOpen] = useState(false);
   const [yearDraft, setYearDraft] = useState(String(DEFAULT_PLAN_YEAR));
   const [dialog, setDialog] = useState(null);
-  const [activeTab, setActiveTab] = useState('life');
+  const [activeTab, setActiveTab] = useState(() => getPlannerLaunchState().step || 'life');
   const [moreSection, setMoreSection] = useState('home');
   const [yearHistory, setYearHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -755,6 +842,7 @@ function PlannerPage() {
   const yearMenuRef = useRef(null);
   const headerMenuRef = useRef(null);
   const profilePhotoInputRef = useRef(null);
+  const mentorDeepLinkHandledRef = useRef(false);
 
   const queueNotification = useCallback((key, title, message, tone = 'success') => {
     const now = Date.now();
@@ -823,13 +911,25 @@ function PlannerPage() {
       setShowInstallNudge(true);
     };
     const installed = () => {
+      rememberPlannerInstalled();
       setIsInstalled(true);
       setInstallPrompt(null);
       setInstallHelp(false);
       setShowInstallNudge(false);
     };
+    const displayMode = window.matchMedia?.('(display-mode: standalone)');
+    const displayModeChanged = () => {
+      if (!isPlannerInstalled()) return;
+      rememberPlannerInstalled();
+      setIsInstalled(true);
+      setShowInstallNudge(false);
+    };
     window.addEventListener('beforeinstallprompt', captureInstallPrompt);
     window.addEventListener('appinstalled', installed);
+    displayMode?.addEventListener?.('change', displayModeChanged);
+    if (window.matchMedia?.('(display-mode: standalone)').matches === true || window.navigator.standalone === true) {
+      rememberPlannerInstalled();
+    }
 
     if (window.location.pathname === '/planner') {
       window.history.replaceState(
@@ -867,6 +967,7 @@ function PlannerPage() {
     return () => {
       window.removeEventListener('beforeinstallprompt', captureInstallPrompt);
       window.removeEventListener('appinstalled', installed);
+      displayMode?.removeEventListener?.('change', displayModeChanged);
       if (existingManifestLink) {
         if (previousManifestHref === null) manifestLink.removeAttribute('href');
         else manifestLink.setAttribute('href', previousManifestHref);
@@ -1067,6 +1168,140 @@ function PlannerPage() {
   const userId = session?.user?.id;
   const plannerKey = userId ? `${userId}:${selectedYear}` : null;
   const availableYearKey = availableYears.join(',');
+  const plannerGuideStep = dataReady ? getNextPlannerGuideStep(planner) : null;
+  const reminderSyncKey = useRef('');
+  useEffect(() => {
+    if (!userId || !dataReady || loadedPlanKey !== plannerKey) {
+      return undefined;
+    }
+
+    const launchStep = getPlannerLaunchState().step;
+    if (launchStep && !mentorDeepLinkHandledRef.current) {
+      mentorDeepLinkHandledRef.current = true;
+      const params = new URLSearchParams(window.location.search);
+      params.delete('mentorStep');
+      const query = params.toString();
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+      );
+      if (plannerGuideStep) {
+        let guideTimer;
+        const robotTimer = window.setTimeout(() => {
+          setActiveTab(plannerGuideStep.tab);
+          setMoreSection('home');
+          savePlannerPreference(PLANNER_GUIDE_SEEN_KEY_PREFIX, userId);
+          setPlannerGuideStage('robot');
+          guideTimer = window.setTimeout(() => setPlannerGuideStage('guide'), 1500);
+        }, 0);
+        return () => {
+          window.clearTimeout(robotTimer);
+          window.clearTimeout(guideTimer);
+        };
+      }
+    }
+
+    if (!plannerGuideStep) {
+      return undefined;
+    }
+    if (readPlannerPreference(PLANNER_GUIDE_SEEN_KEY_PREFIX, userId)) return undefined;
+
+    const robotTimer = window.setTimeout(() => setPlannerGuideStage('robot'), 4000);
+    const guideTimer = window.setTimeout(() => {
+      savePlannerPreference(PLANNER_GUIDE_SEEN_KEY_PREFIX, userId);
+      setPlannerGuideStage('guide');
+    }, 5500);
+    return () => {
+      window.clearTimeout(robotTimer);
+      window.clearTimeout(guideTimer);
+    };
+  }, [userId, dataReady, loadedPlanKey, plannerKey, plannerGuideStep]);
+
+  useEffect(() => {
+    const savedPlan = saveStatus.startsWith(`Loaded your ${selectedYear} plan`)
+      || saveStatus.startsWith(`Your ${selectedYear} plan is ready`)
+      || saveStatus.startsWith(`Saved your ${selectedYear} plan`);
+    if (
+      !userId
+      || !session?.access_token
+      || !dataReady
+      || loadedPlanKey !== plannerKey
+      || !isOnline
+      || pushStatus !== 'enabled'
+      || !savedPlan
+    ) return undefined;
+
+    const signature = [
+      userId,
+      selectedYear,
+      planner.lifeSetupComplete,
+      planner.yearSetupComplete,
+      planner.growthSetupComplete,
+      plannerGuideStep?.id || 'complete'
+    ].join(':');
+    if (reminderSyncKey.current === signature) return undefined;
+
+    let active = true;
+    const syncStepReminders = async () => {
+      const headers = {
+        Authorization: `Bearer ${session.access_token}`,
+        'Content-Type': 'application/json'
+      };
+      try {
+        for (const step of PLANNER_GUIDE_STEPS) {
+          if (!step.isComplete(planner)) continue;
+          const response = await fetch(plannerStepRemindersApiUrl, {
+            method: 'DELETE',
+            headers,
+            body: JSON.stringify({ year: selectedYear, step: step.id, completed: true })
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(result.error || 'Could not update your planner step reminders.');
+        }
+        if (plannerGuideStep) {
+          const response = await fetch(plannerStepRemindersApiUrl, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ year: selectedYear, step: plannerGuideStep.id })
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(result.error || 'Could not schedule your planner step reminder.');
+        }
+      } catch (error) {
+        if (!active) return;
+        console.error('Could not sync planner step reminders:', error);
+        queueNotification(
+          `planner-step-reminder-${selectedYear}`,
+          'Step reminder needs attention',
+          error?.message || 'Could not update your planner step reminders.',
+          'warning'
+        );
+      }
+    };
+    const timer = window.setTimeout(() => {
+      reminderSyncKey.current = signature;
+      syncStepReminders();
+    }, 1200);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [
+    userId,
+    session?.access_token,
+    dataReady,
+    loadedPlanKey,
+    plannerKey,
+    isOnline,
+    pushStatus,
+    planner,
+    plannerGuideStep,
+    saveStatus,
+    selectedYear,
+    queueNotification
+  ]);
+
   useEffect(() => {
     if (!userId || !session?.access_token || !isOnline) return undefined;
     let active = true;
@@ -1787,6 +2022,35 @@ function PlannerPage() {
     }
   };
 
+  const openPlannerGuide = () => {
+    if (!userId) return;
+    savePlannerPreference(PLANNER_GUIDE_SEEN_KEY_PREFIX, userId);
+    setPlannerGuideStage('guide');
+  };
+  const closePlannerGuide = () => {
+    setPlannerGuideStage('closed');
+    if (
+      userId
+      && pushSupported
+      && pushPublicKey
+      && pushStatus !== 'enabled'
+      && !readPlannerPreference(PLANNER_NOTIFICATION_PROMPT_KEY_PREFIX, userId)
+    ) {
+      savePlannerPreference(PLANNER_NOTIFICATION_PROMPT_KEY_PREFIX, userId);
+      setNotificationPromptOpen(true);
+    }
+  };
+  const continuePlannerGuide = () => {
+    if (!plannerGuideStep) return;
+    setMoreSection('home');
+    setActiveTab(plannerGuideStep.tab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+  const enableNotificationsFromPrompt = async () => {
+    setNotificationPromptOpen(false);
+    if (pushStatus !== 'enabled') await toggleDeviceNotifications();
+  };
+
   const updateAccountPassword = async (event) => {
     event.preventDefault();
     setPasswordError('');
@@ -1828,6 +2092,7 @@ function PlannerPage() {
       const { outcome } = await installPrompt.userChoice;
       setInstallPrompt(null);
       if (outcome === 'accepted') {
+        rememberPlannerInstalled();
         setIsInstalled(true);
         setInstallHelp(false);
         setShowInstallNudge(false);
@@ -3186,6 +3451,62 @@ function PlannerPage() {
                 </div>
               </>
             )}
+          </section>
+        </div>
+      )}
+      {session && dataReady && plannerGuideStep && plannerGuideStage === 'robot' && (
+        <button
+          type="button"
+          className="planner-mentor-robot"
+          aria-label="Open Mentor Charles guidance"
+          onClick={() => setPlannerGuideStage('guide')}
+        >
+          <img src="/mentor-charles-robot.png" alt="" />
+        </button>
+      )}
+      {session && dataReady && plannerGuideStep && plannerGuideStage === 'closed'
+        && readPlannerPreference(PLANNER_GUIDE_SEEN_KEY_PREFIX, userId)
+        && !getPlannerLaunchState().step && (
+        <button type="button" className="planner-mentor-reopen" onClick={openPlannerGuide}>
+          <img src="/mentor-charles-robot.png" alt="" />
+          <span>Ask Mentor Charles</span>
+        </button>
+      )}
+      {session && dataReady && plannerGuideStep && plannerGuideStage === 'guide' && (
+        <aside className="planner-mentor-guide" aria-label="Mentor Charles planner guidance">
+          <button type="button" className="planner-mentor-close" aria-label="Close Mentor Charles guidance" onClick={closePlannerGuide}>×</button>
+          <img className="planner-mentor-avatar" src="/mentor-charles-robot.png" alt="" />
+          <p className="planner-eyebrow">YOUR PAZ GUIDE · {selectedYear}</p>
+          <h2>Let’s work on {plannerGuideStep.title}.</h2>
+          <p>{plannerGuideStep.message}</p>
+          <div className="planner-mentor-actions">
+            <button type="button" className="planner-modal-primary" onClick={continuePlannerGuide}>{plannerGuideStep.action}</button>
+            <button type="button" className="planner-modal-secondary" onClick={closePlannerGuide}>Not now</button>
+          </div>
+        </aside>
+      )}
+      {notificationPromptOpen && session && (
+        <div className="planner-modal-backdrop planner-notification-prompt-backdrop">
+          <section className="planner-modal planner-notification-prompt" role="dialog" aria-modal="true" aria-labelledby="planner-notification-prompt-title">
+            <button type="button" className="planner-modal-close" aria-label="Close notification information" onClick={() => setNotificationPromptOpen(false)}>×</button>
+            <img src="/mentor-charles-robot.png" alt="" />
+            <p className="planner-eyebrow">A GENTLE NUDGE FROM MENTOR CHARLES</p>
+            <h2 id="planner-notification-prompt-title">Would a reminder help?</h2>
+            <p>With your permission, Mentor Charles can send one reminder if your current planner step is still unfinished after 10 minutes. You can change notification settings anytime.</p>
+            {notificationPermission === 'denied' && (
+              <div className="planner-notification-help">
+                <strong>Notifications are blocked in your browser.</strong>
+                <p>Allow notifications in this site’s browser or device settings first. A website cannot reopen a permission prompt after it has been blocked.</p>
+              </div>
+            )}
+            <div className="planner-modal-actions">
+              <button type="button" className="planner-modal-secondary" onClick={() => setNotificationPromptOpen(false)}>Not now</button>
+              {notificationPermission !== 'denied' && (
+                <button type="button" className="planner-modal-primary" onClick={enableNotificationsFromPrompt} disabled={pushBusy || pushStatus === 'checking' || !pushSupported || !pushPublicKey}>
+                  {pushBusy ? 'Enabling…' : 'Enable reminders'}
+                </button>
+              )}
+            </div>
           </section>
         </div>
       )}
