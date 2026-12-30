@@ -4,17 +4,50 @@ import './PlannerPage.css';
 
 const PLANNER_API_URL = (import.meta.env.VITE_PLANNER_API_URL || '').replace(/\/$/, '');
 const plannerApiUrl = `${PLANNER_API_URL}/api/planner-data`;
+const plannerPushApiUrl = `${PLANNER_API_URL}/api/planner-push`;
 const DEFAULT_PLAN_YEAR = new Date().getFullYear() + 1;
+const INSTALL_MARKER_KEY = 'paz-planner-installed';
+
+function isPlannerInstalled() {
+  if (typeof window === 'undefined') return false;
+  const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+  try {
+    return standalone || window.localStorage.getItem(INSTALL_MARKER_KEY) === 'true';
+  } catch (error) {
+    console.warn('Planner install state could not be read.', error);
+    return standalone;
+  }
+
+}
+
+function rememberPlannerInstalled() {
+  try {
+    window.localStorage.setItem(INSTALL_MARKER_KEY, 'true');
+  } catch (error) {
+    console.warn('Planner install state could not be saved.', error);
+  }
+}
+
+function decodeVapidKey(value) {
+  const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
+  const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+  return Uint8Array.from(window.atob(padded), (character) => character.charCodeAt(0));
+}
+
 const EMPTY_PLANNER = {
   name: '',
+  gender: '',
+  pronouns: '',
   theme: '',
   review: Array(7).fill(''),
   lesson: '',
   ratings: Array(10).fill(''),
   focusAreas: Array(3).fill(''),
+  focusMilestones: Array(3).fill(''),
   growth: Array(7).fill(''),
   qualities: Array(3).fill(''),
-  goals: Array.from({ length: 5 }, () => ({ goal: '', action: '' })),
+  goals: Array.from({ length: 5 }, () => ({ goal: '', action: '', growthFocusIndex: '', growthMilestone: '', growthAchievement: '' })),
+  lifeSetupComplete: false,
   firstStep: '',
   stop: Array(5).fill(''),
   start: Array(5).fill(''),
@@ -100,12 +133,14 @@ function normalizePlanner(value) {
   return {
     ...EMPTY_PLANNER,
     ...source,
+    lifeSetupComplete: source.lifeSetupComplete === true,
     review: array('review', 7, EMPTY_PLANNER.review),
     ratings: array('ratings', 10, EMPTY_PLANNER.ratings),
     focusAreas: array('focusAreas', 3, EMPTY_PLANNER.focusAreas),
+    focusMilestones: array('focusMilestones', 3, EMPTY_PLANNER.focusMilestones),
     growth: array('growth', 7, EMPTY_PLANNER.growth),
     qualities: array('qualities', 3, EMPTY_PLANNER.qualities),
-    goals: sourceGoals.map((goal) => ({ goal: '', action: '', ...goal })),
+    goals: sourceGoals.map((goal) => ({ goal: '', action: '', growthFocusIndex: '', growthMilestone: '', growthAchievement: '', ...goal })),
     stop: array('stop', 5, EMPTY_PLANNER.stop),
     start: array('start', 5, EMPTY_PLANNER.start),
     continue: array('continue', 5, EMPTY_PLANNER.continue),
@@ -124,10 +159,17 @@ function measureProgress(values) {
 
 function measurePlannerProgress(planner) {
   const life = measureProgress([
-    planner.name, planner.theme, ...planner.review, planner.lesson,
+    planner.name, planner.gender, planner.pronouns, planner.theme, ...planner.review, planner.lesson,
     ...planner.ratings, ...planner.focusAreas
   ]);
-  const growth = measureProgress([...planner.growth, ...planner.qualities]);
+  const growth = measureProgress([
+    ...planner.growth,
+    ...planner.qualities,
+    ...planner.focusMilestones,
+    ...planner.goals
+      .filter((goal) => String(goal.goal ?? '').trim())
+      .flatMap((goal) => [goal.growthFocusIndex, goal.growthMilestone, goal.growthAchievement])
+  ]);
   const year = measureProgress([
     ...planner.goals.flatMap((goal) => [goal.goal, goal.action]),
     planner.firstStep, ...planner.stop, ...planner.start, ...planner.continue,
@@ -153,6 +195,10 @@ function measurePlannerProgress(planner) {
   };
 }
 
+function hasActionableGoal(planner) {
+  return planner.goals.some((goal) => String(goal.goal ?? '').trim() && String(goal.action ?? '').trim());
+}
+
 function PlannerPage() {
   const [session, setSession] = useState(null);
   const [planner, setPlanner] = useState(EMPTY_PLANNER);
@@ -167,6 +213,14 @@ function PlannerPage() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState('');
   const [historyRefresh, setHistoryRefresh] = useState(0);
+  const [lifeSetupSaved, setLifeSetupSaved] = useState(false);
+  const [lifeSaveRequested, setLifeSaveRequested] = useState(false);
+  const [lifeSuccessVisible, setLifeSuccessVisible] = useState(false);
+  const [yearSetupSaved, setYearSetupSaved] = useState(false);
+  const [yearSaveRequested, setYearSaveRequested] = useState(false);
+  const [profilePhotoBusy, setProfilePhotoBusy] = useState(false);
+  const [profilePhotoError, setProfilePhotoError] = useState('');
+  const [notifications, setNotifications] = useState([]);
   const [authMode, setAuthMode] = useState('signup');
   const [headerMenu, setHeaderMenu] = useState(null);
   const [authName, setAuthName] = useState('');
@@ -189,20 +243,72 @@ function PlannerPage() {
   const [installPrompt, setInstallPrompt] = useState(null);
   const [installHelp, setInstallHelp] = useState(false);
   const [installing, setInstalling] = useState(false);
-  const [isInstalled, setIsInstalled] = useState(() => (
-    typeof window !== 'undefined'
-    && (window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true)
-  ));
+  const [isInstalled, setIsInstalled] = useState(isPlannerInstalled);
+  const [pushStatus, setPushStatus] = useState('checking');
+  const [pushSupported, setPushSupported] = useState(false);
+  const [pushPublicKey, setPushPublicKey] = useState('');
+  const [pushMessage, setPushMessage] = useState('');
+  const [pushBusy, setPushBusy] = useState(false);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
+  const [appRefreshState, setAppRefreshState] = useState('idle');
+  const [appRefreshError, setAppRefreshError] = useState('');
   const [retryLoad, setRetryLoad] = useState(0);
   const [retrySave, setRetrySave] = useState(0);
   const [loadedPlanKey, setLoadedPlanKey] = useState(null);
   const saveQueue = useRef(Promise.resolve());
   const saveSequence = useRef(0);
+  const notificationSequence = useRef(0);
   const yearMenuRef = useRef(null);
   const headerMenuRef = useRef(null);
+  const profilePhotoInputRef = useRef(null);
+
+  const queueNotification = useCallback((key, title, message, tone = 'success') => {
+    const now = Date.now();
+    const notificationId = `${now}-${notificationSequence.current++}`;
+    setNotifications((current) => {
+      const recent = current.find((item) => (
+        item.key === key && (key.startsWith('saved-') || now - item.updatedAt < 60_000)
+      ));
+      if (recent) {
+        return current.map((item) => (
+          item.id === recent.id ? { ...item, message, updatedAt: now } : item
+        ));
+      }
+      return [{
+        id: notificationId,
+        key,
+        title,
+        message,
+        tone,
+        createdAt: now,
+        updatedAt: now,
+        read: false
+      }, ...current].slice(0, 12);
+    });
+  }, []);
 
   useEffect(() => {
+    const captureInstallPrompt = (event) => {
+      event.preventDefault();
+      if (isPlannerInstalled()) {
+        setIsInstalled(true);
+        return;
+      }
+      setInstallPrompt(event);
+      setInstallHelp(false);
+    };
+    const installed = () => {
+      rememberPlannerInstalled();
+      setIsInstalled(true);
+      setInstallPrompt(null);
+      setInstallHelp(false);
+    };
+    window.addEventListener('beforeinstallprompt', captureInstallPrompt);
+    window.addEventListener('appinstalled', installed);
+    if (isPlannerInstalled()) {
+      rememberPlannerInstalled();
+    }
+
     const existingManifestLink = document.querySelector('link[rel="manifest"]');
     const manifestLink = existingManifestLink || document.createElement('link');
     const previousManifestHref = existingManifestLink?.getAttribute('href');
@@ -223,17 +329,6 @@ function PlannerPage() {
         .catch((error) => console.error('Planner offline support could not be enabled.', error));
     }
 
-    const captureInstallPrompt = (event) => {
-      event.preventDefault();
-      setInstallPrompt(event);
-    };
-    const installed = () => {
-      setIsInstalled(true);
-      setInstallPrompt(null);
-      setInstallHelp(false);
-    };
-    window.addEventListener('beforeinstallprompt', captureInstallPrompt);
-    window.addEventListener('appinstalled', installed);
     return () => {
       window.removeEventListener('beforeinstallprompt', captureInstallPrompt);
       window.removeEventListener('appinstalled', installed);
@@ -277,20 +372,25 @@ function PlannerPage() {
     const handleOnline = () => {
       setIsOnline(true);
       setSaveStatus('Reconnecting to your planner…');
+      queueNotification('connection-online', 'You’re back online', 'Your planner can sync again.');
       setRetryLoad((current) => current + 1);
     };
     const handleOffline = () => {
       setIsOnline(false);
       setDataReady(false);
       setSaveStatus('Offline — planner changes are not syncing');
+      queueNotification('connection-offline', 'You’re offline', 'Reconnect to sync your planner changes.', 'warning');
     };
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
+    if (!navigator.onLine) {
+      queueNotification('connection-offline', 'You’re offline', 'Reconnect to sync your planner changes.', 'warning');
+    }
     return () => {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, []);
+  }, [queueNotification]);
 
   useEffect(() => {
     if (isSupabaseStub) return undefined;
@@ -313,6 +413,54 @@ function PlannerPage() {
       subscription.unsubscribe();
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const checkDeviceNotifications = async () => {
+      await Promise.resolve();
+      if (!active) return;
+      if (!session?.access_token) {
+        setPushStatus('signed-out');
+        setPushSupported(false);
+        setPushPublicKey('');
+        setPushMessage('');
+        return;
+      }
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+        setPushStatus('unsupported');
+        setPushSupported(false);
+        setPushMessage('This browser does not support device notifications.');
+        return;
+      }
+
+      setPushStatus('checking');
+      setPushSupported(true);
+      setPushMessage('');
+      try {
+        const registration = await navigator.serviceWorker.ready;
+        const subscription = await registration.pushManager.getSubscription();
+        const endpoint = subscription?.endpoint;
+        const query = endpoint ? `?endpoint=${encodeURIComponent(endpoint)}` : '';
+        const response = await fetch(`${plannerPushApiUrl}${query}`, {
+          headers: { Authorization: `Bearer ${session.access_token}` }
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not check device notification settings.');
+        if (active) {
+          setPushPublicKey(result.publicKey || '');
+          setPushStatus(result.subscribed ? 'enabled' : 'disabled');
+        }
+      } catch (error) {
+        if (active) {
+          console.error('Could not check planner device notifications:', error);
+          setPushStatus('error');
+          setPushMessage(error?.message || 'Could not check device notification settings.');
+        }
+      }
+    };
+    checkDeviceNotifications();
+    return () => { active = false; };
+  }, [session?.access_token]);
 
   const userId = session?.user?.id;
   const plannerKey = userId ? `${userId}:${selectedYear}` : null;
@@ -339,12 +487,13 @@ function PlannerPage() {
         if (active) {
           console.error('Could not list planner years:', error);
           setAuthError('Could not load your annual plans right now. Please try again.');
+          queueNotification(`years-error-${userId}`, 'Plans could not load', 'Please try again in a moment.', 'warning');
         }
       }
     };
     loadYears();
     return () => { active = false; };
-  }, [userId, session?.access_token, isOnline, retryLoad]);
+  }, [userId, session?.access_token, isOnline, retryLoad, queueNotification]);
 
   useEffect(() => {
     if (activeTab !== 'more' || moreSection !== 'history' || !userId || !session?.access_token) return undefined;
@@ -376,6 +525,7 @@ function PlannerPage() {
           setYearHistory([]);
           console.error('Could not load planner history:', error);
           setHistoryError('Could not load your year-by-year progress right now. Please try again.');
+          queueNotification('history-error', 'Year-by-year plans could not load', 'Please try again in a moment.', 'warning');
         }
       } finally {
         if (active) setHistoryLoading(false);
@@ -383,13 +533,16 @@ function PlannerPage() {
     };
     Promise.resolve().then(loadHistory);
     return () => { active = false; };
-  }, [activeTab, moreSection, userId, session?.access_token, isOnline, availableYearKey, historyRefresh]);
+  }, [activeTab, moreSection, userId, session?.access_token, isOnline, availableYearKey, historyRefresh, queueNotification]);
 
   useEffect(() => {
     if (!userId || !session?.access_token || !isOnline) return undefined;
     let active = true;
     const loadPlanner = async () => {
       setSaveStatus('Loading your planner…');
+      setLifeSetupSaved(false);
+      setYearSetupSaved(false);
+      setLifeSetupSaved(false);
       try {
         const response = await fetch(`${plannerApiUrl}?year=${selectedYear}`, {
           headers: { Authorization: `Bearer ${session.access_token}` }
@@ -397,12 +550,16 @@ function PlannerPage() {
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || `Planner service returned ${response.status}.`);
         if (active) {
-          setPlanner(result.planner
+          const loadedPlanner = result.planner
             ? normalizePlanner(result.planner)
             : normalizePlanner({
               ...EMPTY_PLANNER,
               name: session.user.user_metadata?.full_name || ''
-            }));
+            });
+          setPlanner(loadedPlanner);
+          setLifeSetupSaved(result.planner?.lifeSetupComplete === true);
+          setYearSetupSaved(hasActionableGoal(loadedPlanner));
+          setLifeSetupSaved(result.planner?.lifeSetupComplete === true);
           setLoadedPlanKey(plannerKey);
           setDataReady(true);
           setSaveStatus(result.planner ? `Loaded your ${selectedYear} plan` : `Your ${selectedYear} plan is ready`);
@@ -412,15 +569,19 @@ function PlannerPage() {
         if (active) {
           setLoadedPlanKey(null);
           setDataReady(false);
+          setLifeSetupSaved(false);
+          setYearSetupSaved(false);
+          setLifeSetupSaved(false);
           console.error('Could not load planner:', error);
           setSaveStatus('Your planner needs attention');
           setAuthError('Could not load your planner right now. Please try again.');
+          queueNotification(`load-error-${selectedYear}`, 'Your plan could not load', 'Please retry loading your plan.', 'warning');
         }
       }
     };
     loadPlanner();
     return () => { active = false; };
-  }, [userId, session?.access_token, session?.user?.user_metadata?.full_name, selectedYear, plannerKey, isOnline, retryLoad]);
+  }, [userId, session?.access_token, session?.user?.user_metadata?.full_name, selectedYear, plannerKey, isOnline, retryLoad, queueNotification]);
 
   useEffect(() => {
     if (!userId || !session?.access_token || !dataReady || loadedPlanKey !== plannerKey || !isOnline) return undefined;
@@ -442,22 +603,44 @@ function PlannerPage() {
           if (sequence === saveSequence.current) {
             setAvailableYears((years) => [...new Set([...years, selectedYear])].sort((left, right) => right - left));
             setSaveStatus(`Saved your ${selectedYear} plan`);
+            queueNotification(`saved-${selectedYear}`, 'Plan saved', `Your ${selectedYear} plan is up to date.`);
             setHistoryRefresh((current) => current + 1);
             setAuthError('');
+            if (planner.lifeSetupComplete) setLifeSetupSaved(true);
+            setYearSetupSaved(hasActionableGoal(planner));
+            if (lifeSaveRequested && planner.lifeSetupComplete) {
+              setLifeSuccessVisible(true);
+              setLifeSaveRequested(false);
+            }
+            if (yearSaveRequested && hasActionableGoal(planner)) {
+              setYearSaveRequested(false);
+              setActiveTab('growth');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
           }
         } catch (error) {
           if (sequence === saveSequence.current) {
             console.error('Could not save planner:', error);
             setSaveStatus('Your changes need attention');
             setAuthError('Could not save your planner right now. Please try again.');
+            queueNotification(`save-error-${selectedYear}`, 'Your changes could not save', 'Please retry saving your plan.', 'warning');
+            if (lifeSaveRequested) {
+              setLifeSaveRequested(false);
+              setLifeSetupSaved(false);
+              setPlanner((current) => ({ ...current, lifeSetupComplete: false }));
+            }
+            if (yearSaveRequested) setYearSaveRequested(false);
           }
         }
       });
-    }, 900);
+    }, lifeSaveRequested || yearSaveRequested ? 0 : 900);
     return () => window.clearTimeout(timeout);
-  }, [planner, userId, session?.access_token, dataReady, loadedPlanKey, plannerKey, selectedYear, isOnline, retrySave]);
+  }, [planner, userId, session?.access_token, dataReady, loadedPlanKey, plannerKey, selectedYear, isOnline, retrySave, queueNotification, lifeSaveRequested, yearSaveRequested]);
 
   const progress = useMemo(() => measurePlannerProgress(planner), [planner]);
+  const lifeComplete = progress.life.completed === progress.life.total;
+  const canOpenCurrentYear = Boolean(planner.lifeSetupComplete && lifeSetupSaved && lifeComplete);
+  const canOpenGrowth = Boolean(canOpenCurrentYear && yearSetupSaved && hasActionableGoal(planner));
 
   const updatePlanner = useCallback((key, value) => {
     setPlanner((current) => ({ ...current, [key]: value }));
@@ -476,13 +659,26 @@ function PlannerPage() {
     }));
   };
   const addGoal = () => {
-    setPlanner((current) => ({ ...current, goals: [...current.goals, { goal: '', action: '' }] }));
+    setPlanner((current) => ({ ...current, goals: [...current.goals, { goal: '', action: '', growthFocusIndex: '', growthMilestone: '', growthAchievement: '' }] }));
+  };
+  const saveMyLife = () => {
+    if (!lifeComplete || !dataReady || !isOnline || lifeSaveRequested) return;
+    setAuthError('');
+    setLifeSuccessVisible(false);
+    setLifeSaveRequested(true);
+    setPlanner((current) => ({ ...current, lifeSetupComplete: true }));
+  };
+  const saveCurrentYear = () => {
+    if (!canOpenCurrentYear || !hasActionableGoal(planner) || !dataReady || !isOnline || yearSaveRequested) return;
+    setAuthError('');
+    setYearSaveRequested(true);
   };
   const selectAnnualPlan = (year) => {
     setYearMenuOpen(false);
     setAuthError('');
     if (year === selectedYear) return;
     setDataReady(false);
+    setActiveTab('life');
     setSelectedYear(year);
   };
   const openHistoricalPlan = (year) => {
@@ -510,6 +706,7 @@ function PlannerPage() {
     setYearDraft(String(year));
     setAvailableYears((years) => [...new Set([...years, year])].sort((left, right) => right - left));
     setDataReady(false);
+    setActiveTab('life');
     setSelectedYear(year);
     setDialog(null);
   };
@@ -601,6 +798,55 @@ function PlannerPage() {
     }
   };
 
+  const updateProfilePhoto = async (event) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    setProfilePhotoError('');
+    if (!session?.user?.id) {
+      setProfilePhotoError('Sign in before changing your profile photo.');
+      input.value = '';
+      return;
+    }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setProfilePhotoError('Choose a JPG, PNG, or WebP image.');
+      input.value = '';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setProfilePhotoError('Choose an image smaller than 5 MB.');
+      input.value = '';
+      return;
+    }
+
+    setProfilePhotoBusy(true);
+    try {
+      const extension = file.type === 'image/jpeg' ? 'jpg' : file.type.split('/')[1];
+      const path = `planner-avatars/${session.user.id}/avatar.${extension}`;
+      const { data: uploadData, error: uploadError } = await supabase.storage
+        .from('prof-upload')
+        .upload(path, file, { upsert: true, contentType: file.type, cacheControl: '3600' });
+      if (uploadError) throw new Error(`Could not upload your profile photo: ${uploadError.message}`);
+
+      const { data: publicUrlData } = supabase.storage
+        .from('prof-upload')
+        .getPublicUrl(uploadData?.path || path);
+      if (!publicUrlData?.publicUrl) throw new Error('Your profile photo was uploaded but its URL could not be created.');
+      const avatarUrl = `${publicUrlData.publicUrl}?v=${Date.now()}`;
+      const { data: userData, error: userError } = await supabase.auth.updateUser({
+        data: { ...session.user.user_metadata, avatar_url: avatarUrl }
+      });
+      if (userError) throw new Error(`Could not save your profile photo: ${userError.message}`);
+      if (!userData?.user) throw new Error('Your profile photo could not be saved to your account.');
+      setSession((current) => current ? { ...current, user: userData.user } : current);
+    } catch (error) {
+      setProfilePhotoError(error?.message || 'Could not update your profile photo. Please try again.');
+    } finally {
+      setProfilePhotoBusy(false);
+      input.value = '';
+    }
+  };
+
   const signOut = async () => {
     setAuthError('');
     setAuthBusy(true);
@@ -611,10 +857,14 @@ function PlannerPage() {
       setPlanner(EMPTY_PLANNER);
       setLoadedPlanKey(null);
       setDataReady(false);
+      setLifeSetupSaved(false);
+      setLifeSaveRequested(false);
+      setLifeSuccessVisible(false);
       setAvailableYears([]);
       setYearHistory([]);
       setHistoryLoading(false);
       setHistoryError('');
+      setNotifications([]);
       setMoreSection('home');
       setDialog(null);
     } catch (error) {
@@ -624,9 +874,75 @@ function PlannerPage() {
     }
   };
 
+  const toggleDeviceNotifications = async () => {
+    if (!session?.access_token || !pushSupported) return;
+    if (pushStatus !== 'enabled' && !pushPublicKey) {
+      setPushMessage('Device notifications are not configured yet. Please try again later.');
+      return;
+    }
+
+    setPushBusy(true);
+    setPushMessage('');
+    try {
+      const headers = { Authorization: `Bearer ${session.access_token}` };
+      if (pushStatus !== 'enabled') {
+        const permissionPromise = Notification.permission === 'granted'
+          ? Promise.resolve('granted')
+          : Notification.requestPermission();
+        const permission = await permissionPromise;
+        if (permission !== 'granted') {
+          throw new Error(permission === 'denied'
+            ? 'Notifications are blocked. Allow them in your browser settings to turn them on.'
+            : 'Notification permission was not granted.');
+        }
+      }
+
+      const registration = await navigator.serviceWorker.ready;
+      const currentSubscription = await registration.pushManager.getSubscription();
+      if (pushStatus === 'enabled') {
+        if (currentSubscription) {
+          const response = await fetch(plannerPushApiUrl, {
+            method: 'DELETE',
+            headers: { ...headers, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ endpoint: currentSubscription.endpoint })
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || 'Could not turn off device notifications.');
+          await currentSubscription.unsubscribe();
+        }
+        setPushStatus('disabled');
+        setPushMessage('Device notifications are off on this device.');
+        return;
+      }
+
+      const subscription = currentSubscription || await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: decodeVapidKey(pushPublicKey)
+      });
+      const response = await fetch(plannerPushApiUrl, {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subscription: subscription.toJSON(),
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+        })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not enable device notifications.');
+      setPushStatus('enabled');
+      setPushMessage('A weekly reminder is set for Monday at 9:00 AM local time.');
+    } catch (error) {
+      console.error('Could not update planner device notifications:', error);
+      setPushStatus('error');
+      setPushMessage(error?.message || 'Could not update device notification settings.');
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
   const installApp = async () => {
     if (!installPrompt) {
-      setInstallHelp((current) => !current);
+      setInstallHelp(true);
       return;
     }
     setInstalling(true);
@@ -635,6 +951,7 @@ function PlannerPage() {
       const { outcome } = await installPrompt.userChoice;
       setInstallPrompt(null);
       if (outcome === 'accepted') {
+        rememberPlannerInstalled();
         setIsInstalled(true);
         setInstallHelp(false);
       } else {
@@ -642,9 +959,66 @@ function PlannerPage() {
       }
     } catch (error) {
       console.error('Planner installation could not be started:', error);
+      setInstallPrompt(null);
       setInstallHelp(true);
     } finally {
       setInstalling(false);
+    }
+  };
+
+  const refreshPlannerApp = async () => {
+    if (appRefreshState !== 'idle') return;
+    if (!isOnline) {
+      setAppRefreshError('Connect to the internet to check for a new planner version.');
+      return;
+    }
+
+    setAppRefreshError('');
+    setAppRefreshState('checking');
+    try {
+      if (!('serviceWorker' in navigator)) {
+        window.location.reload();
+        return;
+      }
+
+      const existingRegistration = await navigator.serviceWorker.getRegistration('/planner/');
+      const registration = existingRegistration
+        || await navigator.serviceWorker.register('/planner/service-worker.js', { scope: '/planner/' });
+      if (existingRegistration) await registration.update();
+
+      let worker = registration.installing;
+      if (registration.waiting) {
+        worker = registration.waiting;
+        worker.postMessage({ type: 'SKIP_WAITING' });
+      }
+      if (worker && worker.state !== 'activated') {
+        setAppRefreshState('updating');
+        await new Promise((resolve, reject) => {
+          const timeout = window.setTimeout(() => {
+            worker.removeEventListener('statechange', handleStateChange);
+            reject(new Error('The planner update is taking too long. Please try refreshing again.'));
+          }, 10000);
+          const handleStateChange = () => {
+            if (worker.state === 'activated') {
+              window.clearTimeout(timeout);
+              worker.removeEventListener('statechange', handleStateChange);
+              resolve();
+            } else if (worker.state === 'redundant') {
+              window.clearTimeout(timeout);
+              worker.removeEventListener('statechange', handleStateChange);
+              reject(new Error('The planner update could not be installed. Please try again.'));
+            }
+          };
+          worker.addEventListener('statechange', handleStateChange);
+          handleStateChange();
+        });
+      }
+
+      window.location.reload();
+    } catch (error) {
+      console.error('Planner app refresh failed:', error);
+      setAppRefreshState('idle');
+      setAppRefreshError(error?.message || 'Could not check for a planner update. Please try again.');
     }
   };
 
@@ -666,6 +1040,15 @@ function PlannerPage() {
         : <input type={options.type || 'text'} value={value || ''} onChange={(event) => onChange(event.target.value)} placeholder={options.placeholder || 'Write your answer…'} />}
     </label>
   );
+  const makeSelect = (label, value, onChange, options) => (
+    <label className="planner-field">
+      <span>{label}</span>
+      <select value={value || ''} onChange={(event) => onChange(event.target.value)} required>
+        <option value="" disabled>Select one</option>
+        {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+    </label>
+  );
 
   const renderLife = () => (
     <>
@@ -676,6 +1059,19 @@ function PlannerPage() {
         <p className="planner-intro">Take your time. Be honest with yourself—this is your space.</p>
         <div className="planner-field-grid">
           {makeInput('Your name', planner.name, (value) => updatePlanner('name', value))}
+          {makeSelect('Gender', planner.gender, (value) => updatePlanner('gender', value), [
+            { value: 'woman', label: 'Woman' },
+            { value: 'man', label: 'Man' },
+            { value: 'non-binary', label: 'Non-binary' },
+            { value: 'prefer-not-to-say', label: 'Prefer not to say' }
+          ])}
+          {makeSelect('Preferred pronouns', planner.pronouns, (value) => updatePlanner('pronouns', value), [
+            { value: 'she/her', label: 'She/her' },
+            { value: 'he/him', label: 'He/him' },
+            { value: 'they/them', label: 'They/them' },
+            { value: 'use-my-name', label: 'Use my name' },
+            { value: 'prefer-not-to-say', label: 'Prefer not to say' }
+          ])}
           {makeInput(`My theme for ${selectedYear}`, planner.theme, (value) => updatePlanner('theme', value))}
         </div>
         <div className="planner-question-list">
@@ -720,10 +1116,48 @@ function PlannerPage() {
           {planner.focusAreas.map((value, index) => makeInput('Area needing attention', value, (next) => updateArrayValue('focusAreas', index, next), { key: `focus-${index}` }))}
         </div>
       </section>
+      <div className="planner-life-save">
+        {!lifeComplete && <p>Complete every My Life field, including all ratings, to continue to Current Year.</p>}
+        <button type="button" className="planner-primary-button" onClick={saveMyLife} disabled={!lifeComplete || !dataReady || !isOnline || lifeSaveRequested}>
+          {lifeSaveRequested ? 'Saving your reflection…' : 'Save My Life and continue'}
+        </button>
+      </div>
     </>
   );
 
   const renderGrowth = () => (
+    <>
+    <section className="planner-panel planner-goal-milestones">
+      <div className="planner-section-heading">
+        <div><p className="planner-eyebrow">YOUR GOALS, MADE PRACTICAL</p><h2>Milestones that move you forward.</h2></div>
+      </div>
+      <p className="planner-intro">Connect what you learned about last year with the goals you chose for {selectedYear}.</p>
+      {planner.focusAreas.map((area, index) => String(area ?? '').trim() ? (
+        <div className="planner-goal-milestone" key={`focus-${index}`}>
+          {makeInput(`Milestone for: ${area}`, planner.focusMilestones[index], (value) => updateArrayValue('focusMilestones', index, value), { placeholder: 'What will you work toward in this area?' })}
+        </div>
+      ) : null)}
+      {planner.goals.map((goal, index) => String(goal.goal ?? '').trim() ? (
+        <article className="planner-goal-comparison" key={`goal-${index}`}>
+          <div>
+            <p className="planner-eyebrow">THIS YEAR’S GOAL</p>
+            <h3>{goal.goal}</h3>
+            {goal.action && <p><strong>Action:</strong> {goal.action}</p>}
+          </div>
+          {makeSelect('Last year’s My Life focus this goal supports', goal.growthFocusIndex, (value) => updateGoal(index, 'growthFocusIndex', value), planner.focusAreas
+            .map((area, focusIndex) => ({ value: String(focusIndex), label: area }))
+            .filter((option) => String(option.label ?? '').trim()))}
+          {goal.growthFocusIndex !== '' && planner.focusAreas[Number(goal.growthFocusIndex)] && (
+            <p className="planner-goal-comparison-context">Last year, you identified “{planner.focusAreas[Number(goal.growthFocusIndex)]}” as an area for attention.</p>
+          )}
+          {makeInput(`Growth milestone for: ${goal.goal}`, goal.growthMilestone, (value) => updateGoal(index, 'growthMilestone', value), { placeholder: 'What step will move this goal forward?' })}
+          {makeInput(`Achievement or effect I expect from: ${goal.goal}`, goal.growthAchievement, (value) => updateGoal(index, 'growthAchievement', value), { placeholder: 'What result will show this goal made a difference?' })}
+        </article>
+      ) : null)}
+      {!planner.goals.some((goal) => String(goal.goal ?? '').trim()) && (
+        <p className="planner-history-message">Add a goal in Current Year to see how it connects with your My Life reflection.</p>
+      )}
+    </section>
     <section className="planner-growth-stack">
       {GROWTH_AREAS.map((area, areaIndex) => (
         <article className="planner-panel planner-growth-card" key={area.title}>
@@ -742,6 +1176,7 @@ function PlannerPage() {
         </article>
       ))}
     </section>
+    </>
   );
 
   const renderYear = () => (
@@ -806,6 +1241,12 @@ function PlannerPage() {
         </div>
         <p className="planner-last-reminder">Your future is influenced by the decisions, habits and actions you practise today.</p>
       </section>
+      <div className="planner-year-save">
+        {!hasActionableGoal(planner) && <p>Add at least one current-year goal and its action step before moving to My Growth.</p>}
+        <button type="button" className="planner-primary-button" onClick={saveCurrentYear} disabled={!canOpenCurrentYear || !hasActionableGoal(planner) || !dataReady || !isOnline || yearSaveRequested}>
+          {yearSaveRequested ? 'Saving your current-year plan…' : 'Save Current Year and continue to My Growth'}
+        </button>
+      </div>
     </>
   );
 
@@ -821,8 +1262,8 @@ function PlannerPage() {
 
     const sections = [
       ['life', 'MY LIFE', 'Reflection and life check-in', progress.life],
-      ['growth', 'MY GROWTH', 'Goals for the person you are becoming', progress.growth],
-      ['year', 'CURRENT YEAR', `Plans and commitments for ${selectedYear}`, progress.year]
+      ['year', 'CURRENT YEAR', `Plans and commitments for ${selectedYear}`, progress.year],
+      ['growth', 'MY GROWTH', 'Goals for the person you are becoming', progress.growth]
     ];
     const focusAreas = planner.focusAreas.map((area) => String(area ?? '').trim()).filter(Boolean);
 
@@ -846,6 +1287,7 @@ function PlannerPage() {
                 type="button"
                 className="planner-pulse-card"
                 key={tab}
+                disabled={(tab === 'year' && !canOpenCurrentYear) || (tab === 'growth' && !canOpenGrowth)}
                 onClick={() => {
                   setActiveTab(tab);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -966,20 +1408,26 @@ function PlannerPage() {
     : session && !dataReady
       ? authError ? 'Your planner needs attention' : 'Loading your planner…'
       : saveStatus;
-  const notification = !session
-    ? { title: 'Welcome to your planner', message: 'Sign in to see updates about your plans.' }
-    : !isOnline
-      ? { title: 'You’re offline', message: 'Reconnect to keep your planner up to date.' }
-      : authError
-        ? { title: 'Planner needs attention', message: 'We could not complete the latest action. Please retry.' }
-        : !dataReady
-          ? { title: 'Getting your plan ready', message: `Loading your ${selectedYear} plan.` }
-          : saveStatus.startsWith('Saving')
-            ? { title: 'Saving your changes', message: `Updating your ${selectedYear} plan.` }
-            : { title: 'Your plan is up to date', message: `Your ${selectedYear} plan is ready.` };
+  const unreadNotifications = notifications.filter((item) => !item.read).length;
   const accountName = session?.user?.user_metadata?.full_name || planner.name || 'Your planner profile';
   const isMoreTab = activeTab === 'more';
   const isMoreHome = isMoreTab && moreSection === 'home';
+  const firstName = String(planner.name ?? '').trim().split(/\s+/)[0] || 'there';
+  const profileAvatarUrl = session?.user?.user_metadata?.avatar_url
+    || session?.user?.user_metadata?.picture
+    || session?.user?.user_metadata?.photo_url
+    || '';
+  const pronounNotice = planner.pronouns === 'use-my-name'
+    ? "We'll use your name when addressing you."
+    : planner.pronouns === 'prefer-not-to-say'
+      ? "We won't assume or use pronouns you haven't shared."
+      : `We'll use ${planner.pronouns} pronouns when addressing you.`;
+  const renderProfileAvatar = (className = 'planner-avatar') => (
+    <span className={className} aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.5" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></svg>
+      {profileAvatarUrl && <img key={profileAvatarUrl} src={profileAvatarUrl} alt="" onError={(event) => { event.currentTarget.hidden = true; }} />}
+    </span>
+  );
 
   return (
     <main className="planner-app">
@@ -997,28 +1445,72 @@ function PlannerPage() {
           )}
           <button
             type="button"
+            className={`planner-icon-button planner-refresh-button${appRefreshState !== 'idle' ? ' is-refreshing' : ''}`}
+            aria-label={appRefreshState === 'idle' ? 'Refresh planner app' : appRefreshState === 'checking' ? 'Checking for planner updates' : 'Installing planner update'}
+            title={appRefreshState === 'idle' ? 'Refresh planner app' : 'Updating planner…'}
+            aria-busy={appRefreshState !== 'idle'}
+            disabled={appRefreshState !== 'idle'}
+            onClick={refreshPlannerApp}
+          >
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M20 7v5h-5M4 17v-5h5M5.6 9A7 7 0 0 1 18 6l2 2M4 16l2 2a7 7 0 0 0 12.4-3" />
+            </svg>
+          </button>
+          <button
+            type="button"
             className="planner-icon-button"
-            aria-label="Notifications"
+            aria-label={`Notifications${unreadNotifications ? `, ${unreadNotifications} unread` : ''}`}
             aria-haspopup="dialog"
             aria-expanded={headerMenu === 'notifications'}
             aria-controls="planner-notifications-menu"
-            onClick={() => setHeaderMenu((current) => current === 'notifications' ? null : 'notifications')}
+            onClick={() => {
+              const opening = headerMenu !== 'notifications';
+              if (opening) setNotifications((current) => current.map((item) => ({ ...item, read: true })));
+              setHeaderMenu(opening ? 'notifications' : null);
+            }}
           >
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0" />
             </svg>
-            {(authError || !isOnline) && <span className="planner-notification-dot" aria-hidden="true" />}
+            {unreadNotifications > 0 && <span className="planner-notification-dot" aria-hidden="true">{unreadNotifications > 9 ? '9+' : unreadNotifications}</span>}
           </button>
           {headerMenu === 'notifications' && (
-            <section className="planner-menu-popover" id="planner-notifications-menu" role="dialog" aria-label="Notifications">
+            <section className="planner-menu-popover planner-notifications-popover" id="planner-notifications-menu" role="dialog" aria-label="Notifications">
               <p className="planner-menu-eyebrow">NOTIFICATIONS</p>
-              <article className="planner-notification-item">
-                <span className={`planner-notification-mark ${authError || !isOnline ? 'needs-attention' : ''}`} aria-hidden="true" />
-                <div>
-                  <strong>{notification.title}</strong>
-                  <p>{notification.message}</p>
-                </div>
-              </article>
+              {notifications.length ? notifications.map((item) => (
+                <article className={`planner-notification-item ${item.read ? 'is-read' : ''}`} key={item.id}>
+                  <span className={`planner-notification-mark ${item.tone === 'warning' ? 'needs-attention' : ''}`} aria-hidden="true" />
+                  <div>
+                    <strong>{item.title}</strong>
+                    <p>{item.message}</p>
+                    <time dateTime={new Date(item.updatedAt).toISOString()}>
+                      {new Date(item.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                    </time>
+                  </div>
+                </article>
+              )) : (
+                <p className="planner-notification-empty">You’re all caught up. Updates about your plan will appear here.</p>
+              )}
+              <div className="planner-push-settings">
+                <strong>Device notifications</strong>
+                <p aria-live="polite">
+                  {!session
+                    ? 'Sign in to enable notifications on this device.'
+                    : pushStatus === 'enabled'
+                      ? pushMessage || 'A weekly reminder is set for Monday at 9:00 AM local time.'
+                      : pushMessage || 'Get a weekly reminder, even when the planner is closed.'}
+                </p>
+                {session && pushSupported && (
+                  <button
+                    type="button"
+                    className="planner-push-toggle"
+                    onClick={toggleDeviceNotifications}
+                    disabled={pushBusy || pushStatus === 'checking' || (pushStatus === 'error' && !pushPublicKey)}
+                  >
+                    {pushBusy ? 'Updating…' : pushStatus === 'enabled' ? 'Turn off on this device' : 'Enable on this device'}
+                  </button>
+                )}
+              </div>
             </section>
           )}
           <button
@@ -1030,10 +1522,7 @@ function PlannerPage() {
             aria-controls="planner-account-menu"
             onClick={() => setHeaderMenu((current) => current === 'account' ? null : 'account')}
           >
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <circle cx="12" cy="8" r="3.5" />
-              <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
-            </svg>
+            {renderProfileAvatar()}
           </button>
           {headerMenu === 'account' && (
             <section className="planner-menu-popover planner-account-popover" id="planner-account-menu" role="dialog" aria-label="Account and profile">
@@ -1042,6 +1531,15 @@ function PlannerPage() {
                   <p className="planner-menu-eyebrow">PROFILE</p>
                   <strong className="planner-profile-name">{accountName}</strong>
                   <p className="planner-profile-email">{session.user?.email}</p>
+                  <div className="planner-profile-photo">
+                    {renderProfileAvatar('planner-avatar planner-avatar-large')}
+                    <div><strong>Profile photo</strong><span>JPG, PNG or WebP · up to 5 MB</span></div>
+                  </div>
+                  <input className="planner-photo-input" ref={profilePhotoInputRef} type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose a profile photo" onChange={updateProfilePhoto} />
+                  <button type="button" className="planner-menu-action secondary" disabled={profilePhotoBusy} onClick={() => profilePhotoInputRef.current?.click()}>
+                    {profilePhotoBusy ? 'Updating photo…' : 'Change profile photo'}
+                  </button>
+                  {profilePhotoError && <p className="planner-alert" role="alert">{profilePhotoError}</p>}
                   <button type="button" className="planner-menu-action" onClick={() => { setHeaderMenu(null); setDialog({ type: 'signOut' }); }}>
                     Sign out
                   </button>
@@ -1058,6 +1556,7 @@ function PlannerPage() {
           )}
         </div>
       </header>
+      {appRefreshError && <p className="planner-refresh-error" role="alert">{appRefreshError}</p>}
 
       {!session ? (
         <section className="planner-auth-layout">
@@ -1092,10 +1591,29 @@ function PlannerPage() {
                 {authMode === 'signup' ? 'Sign in' : 'Create an account'}
               </button>
             </p>
-            <button type="button" className="planner-install-link" onClick={installApp}>＋ Add the planner to your phone</button>
-            {installHelp && <p className="planner-install-help">On iPhone or iPad: tap Share, then “Add to Home Screen”. On Android: open your browser menu and tap “Install app” or “Add to Home screen”.</p>}
+            {!isInstalled && <button type="button" className="planner-install-link" onClick={installApp}>＋ Install PAZ Planner</button>}
+            {installHelp && <p className="planner-install-help">If no prompt appears, use the install icon in Chrome or Edge’s address bar or browser menu. On Android, choose “Install app” or “Add to Home screen”; on iPhone or iPad, tap Share, then “Add to Home Screen”.</p>}
           </div>
         </section>
+      ) : lifeSuccessVisible ? (
+        <div className="planner-dashboard planner-success-dashboard">
+          <section className="planner-success-screen" aria-labelledby="planner-success-title">
+            <span className="planner-success-mark" aria-hidden="true">✓</span>
+            <p className="planner-eyebrow">YOUR REFLECTION IS SAVED</p>
+            <h1 id="planner-success-title">You did it, {firstName}.</h1>
+            <p>Your My Life reflection for {selectedYear} is saved. You’ve named what matters and where you want to grow.</p>
+            <p className="planner-success-pronouns">{pronounNotice}</p>
+            <div className="planner-success-next">
+              <strong>Ready for your next step?</strong>
+              <span>Build this year’s goals from your reflections, then connect them to your growth.</span>
+            </div>
+            <button type="button" className="planner-primary-button" onClick={() => {
+              setLifeSuccessVisible(false);
+              setActiveTab('year');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}>Go to Current Year <span aria-hidden="true">→</span></button>
+          </section>
+        </div>
       ) : (
         <div className="planner-dashboard">
           {!isMoreTab && <section className="planner-welcome">
@@ -1150,7 +1668,7 @@ function PlannerPage() {
               Retry loading your planner
             </button>
           )}
-          {!isMoreTab && installHelp && <div className="planner-install-help planner-dashboard-help">On iPhone or iPad: tap Share, then “Add to Home Screen”. On Android: open your browser menu and tap “Install app” or “Add to Home screen”.</div>}
+          {installHelp && <div className="planner-install-help planner-dashboard-help">If no prompt appears, use the install icon in Chrome or Edge’s address bar or browser menu. On Android, choose “Install app” or “Add to Home screen”; on iPhone or iPad, tap Share, then “Add to Home Screen”.</div>}
           {activeTab === 'more' && moreSection !== 'home' && (
             <button type="button" className="planner-subpage-back" onClick={() => setMoreSection('home')}>← More</button>
           )}
@@ -1177,15 +1695,15 @@ function PlannerPage() {
         </div>
       )}
 
-      {session && (
+      {session && !lifeSuccessVisible && (
         <nav className="planner-bottom-nav" aria-label="Planner sections">
           {[
             ['life', 'MY LIFE'],
-            ['growth', 'MY GROWTH'],
             ['year', 'CURRENT YEAR'],
+            ['growth', 'MY GROWTH'],
             ['more', 'MORE']
           ].map(([tab, title]) => (
-            <button type="button" key={tab} className={activeTab === tab ? 'is-active' : ''} onClick={() => { if (tab === 'more') setMoreSection('home'); setActiveTab(tab); window.scrollTo({ top: 0, behavior: 'smooth' }); }} aria-current={activeTab === tab ? 'page' : undefined}>
+            <button type="button" key={tab} className={activeTab === tab ? 'is-active' : ''} disabled={(tab === 'year' && !canOpenCurrentYear) || (tab === 'growth' && !canOpenGrowth)} aria-label={tab === 'year' && !canOpenCurrentYear ? 'Complete and save My Life to unlock Current Year' : tab === 'growth' && !canOpenGrowth ? 'Complete and save Current Year goals to unlock My Growth' : title} onClick={() => { if (tab === 'more') setMoreSection('home'); setActiveTab(tab); window.scrollTo({ top: 0, behavior: 'smooth' }); }} aria-current={activeTab === tab ? 'page' : undefined}>
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                 {tab === 'life' && <path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V10Z" />}
                 {tab === 'growth' && <path d="M12 21V12m0 5C6.5 17 4 14 4 8c6 0 9 3 8 9Zm0-4c0-6 3-9 8-9 0 6-3 9-8 9Z" />}
