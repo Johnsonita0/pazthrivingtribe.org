@@ -289,6 +289,10 @@ function PlannerPage() {
   const [yearSaveRequested, setYearSaveRequested] = useState(false);
   const [profilePhotoBusy, setProfilePhotoBusy] = useState(false);
   const [profilePhotoError, setProfilePhotoError] = useState('');
+  const [passwordDraft, setPasswordDraft] = useState({ password: '', confirmation: '' });
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordSuccess, setPasswordSuccess] = useState('');
   const [notifications, setNotifications] = useState([]);
   const [authMode, setAuthMode] = useState('signup');
   const [headerMenu, setHeaderMenu] = useState(null);
@@ -805,6 +809,17 @@ function PlannerPage() {
     setMoreSection(section);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+  const openSettings = () => {
+    setHeaderMenu(null);
+    setActiveTab('more');
+    openMoreSection('settings');
+  };
+  const openPasswordDialog = () => {
+    setPasswordDraft({ password: '', confirmation: '' });
+    setPasswordError('');
+    setPasswordSuccess('');
+    setDialog({ type: 'changePassword' });
+  };
   const startAnnualPlan = (event) => {
     event.preventDefault();
     setAuthError('');
@@ -1052,6 +1067,32 @@ function PlannerPage() {
       setPushMessage(error?.message || 'Could not update device notification settings.');
     } finally {
       setPushBusy(false);
+    }
+  };
+
+  const updateAccountPassword = async (event) => {
+    event.preventDefault();
+    setPasswordError('');
+    setPasswordSuccess('');
+    if (passwordDraft.password.length < 12) {
+      setPasswordError('Choose a password with at least 12 characters.');
+      return;
+    }
+    if (passwordDraft.password !== passwordDraft.confirmation) {
+      setPasswordError('The passwords do not match.');
+      return;
+    }
+
+    setPasswordBusy(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: passwordDraft.password });
+      if (error) throw error;
+      setPasswordDraft({ password: '', confirmation: '' });
+      setPasswordSuccess('Your password has been updated.');
+    } catch (error) {
+      setPasswordError(error?.message || 'Could not update your password. Please try again.');
+    } finally {
+      setPasswordBusy(false);
     }
   };
 
@@ -1535,6 +1576,46 @@ function PlannerPage() {
       </nav>
   );
 
+  const renderSettings = () => (
+    <>
+      <section className="planner-panel planner-history-intro">
+        <p className="planner-eyebrow">YOUR ACCOUNT</p>
+        <h2>Settings that make this space yours.</h2>
+        <p className="planner-intro">Manage your profile, device reminders, password and privacy.</p>
+      </section>
+      <nav className="planner-more-list" aria-label="Account settings">
+        <button type="button" className="planner-more-item" onClick={() => { setProfilePhotoError(''); setDialog({ type: 'profileSettings' }); }}>
+          <span className="planner-more-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.5" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></svg>
+          </span>
+          <span className="planner-more-copy"><strong>Profile</strong><small>Account details, profile photo, name and pronouns.</small></span>
+          <span className="planner-more-chevron" aria-hidden="true">→</span>
+        </button>
+        <button type="button" className="planner-more-item" onClick={() => setDialog({ type: 'notificationSettings' })}>
+          <span className="planner-more-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" /></svg>
+          </span>
+          <span className="planner-more-copy"><strong>Device notifications</strong><small>{pushStatus === 'enabled' ? 'Reminders are enabled on this device.' : pushStatus === 'unsupported' ? 'Not available in this browser.' : 'Choose whether this device can send you reminders.'}</small></span>
+          <span className="planner-more-chevron" aria-hidden="true">→</span>
+        </button>
+        <button type="button" className="planner-more-item" onClick={openPasswordDialog}>
+          <span className="planner-more-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3" /></svg>
+          </span>
+          <span className="planner-more-copy"><strong>Password &amp; security</strong><small>Change the password for your account.</small></span>
+          <span className="planner-more-chevron" aria-hidden="true">→</span>
+        </button>
+        <button type="button" className="planner-more-item" onClick={() => setDialog({ type: 'privacy' })}>
+          <span className="planner-more-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z" /><path d="m9 12 2 2 4-4" /></svg>
+          </span>
+          <span className="planner-more-copy"><strong>Privacy &amp; data use</strong><small>Review what planner data is saved and how it is used.</small></span>
+          <span className="planner-more-chevron" aria-hidden="true">→</span>
+        </button>
+      </nav>
+    </>
+  );
+
   const renderHistory = () => (
     <>
       <section className="planner-panel planner-history-intro">
@@ -1594,6 +1675,7 @@ function PlannerPage() {
       : saveStatus;
   const unreadNotifications = notifications.filter((item) => !item.read).length;
   const accountName = session?.user?.user_metadata?.full_name || planner.name || 'Your planner profile';
+  const notificationPermission = typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
   const isMoreTab = activeTab === 'more';
   const isMoreHome = isMoreTab && moreSection === 'home';
   useEffect(() => {
@@ -1731,6 +1813,7 @@ function PlannerPage() {
                     {profilePhotoBusy ? 'Updating photo…' : 'Change profile photo'}
                   </button>
                   {profilePhotoError && <p className="planner-alert" role="alert">{profilePhotoError}</p>}
+                  <button type="button" className="planner-menu-action secondary" onClick={openSettings}>Settings</button>
                   <button type="button" className="planner-menu-action" onClick={() => { setHeaderMenu(null); setDialog({ type: 'signOut' }); }}>
                     Sign out
                   </button>
@@ -1867,10 +1950,10 @@ function PlannerPage() {
           {!isMoreHome && <div className="planner-content-heading">
             <div>
               <p className="planner-eyebrow">
-                {activeTab !== 'more' ? 'YOUR PERSONAL WORKBOOK' : moreSection === 'pulse' ? 'LIFE PULSE' : moreSection === 'history' ? 'YEAR BY YEAR' : 'MORE TO EXPLORE'}
+                {activeTab !== 'more' ? 'YOUR PERSONAL WORKBOOK' : moreSection === 'pulse' ? 'LIFE PULSE' : moreSection === 'history' ? 'YEAR BY YEAR' : moreSection === 'settings' ? 'ACCOUNT SETTINGS' : 'MORE TO EXPLORE'}
               </p>
               <h2>
-                {activeTab === 'life' ? 'My life, as it is.' : activeTab === 'growth' ? 'My growth, on purpose.' : activeTab === 'year' ? `My ${selectedYear} plan.` : moreSection === 'home' ? 'More for your growth.' : moreSection === 'pulse' ? 'See your progress, section by section.' : 'Your year-by-year story.'}
+                {activeTab === 'life' ? 'My life, as it is.' : activeTab === 'growth' ? 'My growth, on purpose.' : activeTab === 'year' ? `My ${selectedYear} plan.` : moreSection === 'home' ? 'More for your growth.' : moreSection === 'pulse' ? 'See your progress, section by section.' : moreSection === 'settings' ? 'Your account, your way.' : 'Your year-by-year story.'}
               </h2>
             </div>
             <span className="planner-scripture">PROVERBS 16:3</span>
@@ -1882,6 +1965,7 @@ function PlannerPage() {
             {activeTab === 'more' && moreSection === 'home' && renderMore()}
             {activeTab === 'more' && moreSection === 'pulse' && renderPulse()}
             {activeTab === 'more' && moreSection === 'history' && renderHistory()}
+            {activeTab === 'more' && moreSection === 'settings' && renderSettings()}
           </fieldset>
           {!isMoreTab && <p className="planner-offline-footnote">Your answers are private to your account. This planner saves as you write.</p>}
         </div>
@@ -1915,7 +1999,7 @@ function PlannerPage() {
       ) : <p className="planner-footer">A PAZ THRIVING TRIBE RESOURCE <span>·</span> GROW WITH GRACE</p>}
       {dialog && (
         <div className="planner-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null); }}>
-          <section className={`planner-modal ${dialog.type === 'privacy' ? 'planner-privacy-modal' : ''}`} role="dialog" aria-modal="true" aria-labelledby="planner-modal-title">
+          <section className={`planner-modal ${dialog.type === 'privacy' ? 'planner-privacy-modal' : ''} ${['profileSettings', 'notificationSettings', 'changePassword'].includes(dialog.type) ? 'planner-settings-modal' : ''}`} role="dialog" aria-modal="true" aria-labelledby="planner-modal-title">
             <button className="planner-modal-close" type="button" aria-label="Close dialog" onClick={() => setDialog(null)}>×</button>
             {dialog.type === 'privacy' && (
               <div className="planner-privacy-content">
@@ -1929,7 +2013,7 @@ function PlannerPage() {
                 </section>
                 <section>
                   <h3>Device notifications</h3>
-                  <p>If you enable notifications, the planner stores this device’s push subscription and time zone to deliver reminders at about 9 a.m. local time. Reminder messages may include a goal or milestone title and are delivered through your browser or device push service. Due items are repeated weekly until marked Achieved. Open the bell menu to turn notifications off on this device.</p>
+                  <p>If you enable notifications, the planner stores this device’s push subscription and time zone to deliver reminders at about 9 a.m. local time. Reminder messages may include a goal or milestone title and are delivered through your browser or device push service. Due items are repeated weekly until marked Achieved. Use the bell menu or Account settings to turn notifications off on this device.</p>
                 </section>
                 {legalDocuments.privacy.sections.map((section) => (
                   <section key={section.title}>
@@ -1938,6 +2022,75 @@ function PlannerPage() {
                   </section>
                 ))}
               </div>
+            )}
+            {dialog.type === 'profileSettings' && (
+              <>
+                <p className="planner-eyebrow">YOUR PROFILE</p>
+                <h2 id="planner-modal-title">Profile details</h2>
+                <div className="planner-profile-photo">
+                  {renderProfileAvatar('planner-avatar planner-avatar-large')}
+                  <div><strong>Profile photo</strong><span>JPG, PNG or WebP · up to 5 MB</span></div>
+                </div>
+                <input className="planner-photo-input" ref={profilePhotoInputRef} type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose a profile photo" onChange={updateProfilePhoto} />
+                <button type="button" className="planner-menu-action secondary" disabled={profilePhotoBusy} onClick={() => profilePhotoInputRef.current?.click()}>
+                  {profilePhotoBusy ? 'Updating photo…' : 'Change profile photo'}
+                </button>
+                {profilePhotoError && <p className="planner-alert" role="alert">{profilePhotoError}</p>}
+                <div className="planner-profile-details">
+                  <p><strong>Account name</strong><span>{accountName}</span></p>
+                  <p><strong>Email</strong><span>{session?.user?.email || 'No email on this account'}</span></p>
+                </div>
+                <p>Your name, gender and pronouns for your plan can be reviewed or changed in My Life.</p>
+                <div className="planner-modal-actions">
+                  <button type="button" className="planner-modal-secondary" onClick={() => setDialog(null)}>Close</button>
+                  <button type="button" className="planner-modal-primary" onClick={() => { setDialog(null); setActiveTab('life'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Edit My Life</button>
+                </div>
+              </>
+            )}
+            {dialog.type === 'notificationSettings' && (
+              <>
+                <p className="planner-eyebrow">REMINDERS THAT FOLLOW YOUR PACE</p>
+                <h2 id="planner-modal-title">Device notifications</h2>
+                <p>{pushStatus === 'enabled' ? 'Reminders are enabled on this device.' : 'Get weekly check-ins and goal or milestone deadline reminders, even when the planner is closed.'}</p>
+                <p><strong>Browser permission:</strong> {notificationPermission}</p>
+                {pushMessage && <p className={pushStatus === 'error' ? 'planner-alert' : ''} role={pushStatus === 'error' ? 'alert' : 'status'}>{pushMessage}</p>}
+                {notificationPermission === 'denied' && (
+                  <div className="planner-notification-help">
+                    <strong>Notifications are blocked in your browser.</strong>
+                    <p>Open this site’s permissions from your browser or device settings, change Notifications to Allow, then return here and try again. A website cannot reopen a permission prompt after it has been blocked.</p>
+                  </div>
+                )}
+                {!pushSupported && <p>Device notifications are not supported by this browser or are not available until you sign in.</p>}
+                <div className="planner-modal-actions">
+                  <button type="button" className="planner-modal-secondary" onClick={() => setDialog(null)}>Close</button>
+                  {session && pushSupported && (
+                    <button type="button" className="planner-modal-primary" onClick={toggleDeviceNotifications} disabled={pushBusy || pushStatus === 'checking' || (pushStatus === 'error' && !pushPublicKey)}>
+                      {pushBusy ? 'Updating…' : pushStatus === 'enabled' ? 'Turn off notifications' : notificationPermission === 'denied' ? 'Check permission again' : 'Enable notifications'}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+            {dialog.type === 'changePassword' && (
+              <form onSubmit={updateAccountPassword}>
+                <p className="planner-eyebrow">ACCOUNT SECURITY</p>
+                <h2 id="planner-modal-title">Change your password.</h2>
+                <p>Use at least 12 characters for your new password.</p>
+                <label className="planner-field">
+                  <span>New password</span>
+                  <input type="password" autoComplete="new-password" minLength={12} required value={passwordDraft.password} onChange={(event) => setPasswordDraft((current) => ({ ...current, password: event.target.value }))} />
+                </label>
+                <label className="planner-field">
+                  <span>Confirm new password</span>
+                  <input type="password" autoComplete="new-password" minLength={12} required value={passwordDraft.confirmation} onChange={(event) => setPasswordDraft((current) => ({ ...current, confirmation: event.target.value }))} />
+                </label>
+                {passwordError && <p className="planner-alert" role="alert">{passwordError}</p>}
+                {passwordSuccess && <p className="planner-success-note" role="status">{passwordSuccess}</p>}
+                <div className="planner-modal-actions">
+                  <button type="button" className="planner-modal-secondary" onClick={() => setDialog(null)}>Close</button>
+                  <button type="submit" className="planner-modal-primary" disabled={passwordBusy}>{passwordBusy ? 'Updating…' : 'Update password'}</button>
+                </div>
+              </form>
             )}
             {dialog.type === 'newYear' && (
               <form onSubmit={startAnnualPlan}>
