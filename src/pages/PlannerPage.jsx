@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ProductCover from '../components/ProductCover';
 import { isSupabaseStub, supabase } from '../supabaseClient';
 import './PlannerPage.css';
 
@@ -7,6 +8,22 @@ const plannerApiUrl = `${PLANNER_API_URL}/api/planner-data`;
 const plannerPushApiUrl = `${PLANNER_API_URL}/api/planner-push`;
 const DEFAULT_PLAN_YEAR = new Date().getFullYear() + 1;
 const INSTALL_MARKER_KEY = 'paz-planner-installed';
+
+const isPublicShopBook = (product) => {
+  const status = String(product.status || '').toLowerCase();
+  const availableInShop = status === 'published' || (!product.vendor_id && status === 'approved');
+  const bookType = `${product.vendor_type || product.vendorType || ''} ${product.category || ''}`;
+  return availableInShop && /book|ebook|workbook/i.test(bookType);
+};
+
+const getShopBookUrl = (book) => {
+  const slug = String(book.title || book.id || 'book')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return `https://pazthrivingtribe.org/shop?product=${encodeURIComponent(slug)}&app=1`;
+};
 
 function isPlannerInstalled() {
   if (typeof window === 'undefined') return false;
@@ -250,6 +267,12 @@ function PlannerPage() {
   const [pushMessage, setPushMessage] = useState('');
   const [pushBusy, setPushBusy] = useState(false);
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
+  const [shopBooks, setShopBooks] = useState([]);
+  const [shopBooksLoading, setShopBooksLoading] = useState(true);
+  const [shopBooksError, setShopBooksError] = useState('');
+  const [shopBooksReload, setShopBooksReload] = useState(0);
+  const [activeShopBookIndex, setActiveShopBookIndex] = useState(0);
+  const [shopBooksPaused, setShopBooksPaused] = useState(false);
   const [appRefreshState, setAppRefreshState] = useState('idle');
   const [appRefreshError, setAppRefreshError] = useState('');
   const [retryLoad, setRetryLoad] = useState(0);
@@ -347,6 +370,42 @@ function PlannerPage() {
       document.title = previousTitle;
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadShopBooks = async () => {
+      setShopBooksLoading(true);
+      setShopBooksError('');
+      try {
+        if (!isOnline) throw new Error('Connect to the internet to load PAZ Shop books.');
+        const response = await fetch('/api/store-products-public', { cache: 'no-store' });
+        let payload;
+        try {
+          payload = await response.json();
+        } catch {
+          throw new Error('The PAZ Shop catalogue returned an unreadable response.');
+        }
+        if (!response.ok) throw new Error(payload.error || `PAZ Shop returned ${response.status}.`);
+        if (!Array.isArray(payload.data)) throw new Error('The PAZ Shop catalogue is unavailable.');
+
+        const books = payload.data
+          .filter(isPublicShopBook)
+          .map((book, index) => ({
+            ...book,
+            id: book.id || book.product_id || `paz-shop-book-${index}`,
+            title: book.title || book.name || 'Untitled book'
+          }));
+        if (active) setShopBooks(books);
+      } catch (error) {
+        if (active) setShopBooksError(error?.message || 'PAZ Shop books could not be loaded.');
+      } finally {
+        if (active) setShopBooksLoading(false);
+      }
+    };
+
+    void loadShopBooks();
+    return () => { active = false; };
+  }, [isOnline, shopBooksReload]);
 
   useEffect(() => {
     const closeOnOutsideClick = (event) => {
@@ -666,7 +725,11 @@ function PlannerPage() {
     setAuthError('');
     setLifeSuccessVisible(false);
     setLifeSaveRequested(true);
-    setPlanner((current) => ({ ...current, lifeSetupComplete: true }));
+    setPlanner((current) => ({
+      ...current,
+      lifeSetupComplete: true,
+      word: String(current.theme ?? '').trim() ? current.theme : current.word
+    }));
   };
   const saveCurrentYear = () => {
     if (!canOpenCurrentYear || !hasActionableGoal(planner) || !dataReady || !isOnline || yearSaveRequested) return;
@@ -1186,6 +1249,13 @@ function PlannerPage() {
           <div><p className="planner-eyebrow">MAKE IT MEANINGFUL</p><h2>My goals for {selectedYear}.</h2></div>
         </div>
         <p className="planner-intro">Create as many meaningful goals as you need. Small, specific steps add up.</p>
+        {String(planner.theme ?? '').trim() && (
+          <div className="planner-year-theme">
+            <span>MY THEME FOR {selectedYear}</span>
+            <strong>{planner.theme}</strong>
+            <small>Carried forward from My Life and saved as your word for the year.</small>
+          </div>
+        )}
         <div className="planner-goal-list">
           {planner.goals.map((goal, index) => (
             <div className="planner-goal-row" key={`goal-${index}`}>
@@ -1249,6 +1319,55 @@ function PlannerPage() {
       </div>
     </>
   );
+
+  const renderShopBookBoard = () => {
+    const currentIndex = shopBooks.length ? activeShopBookIndex % shopBooks.length : 0;
+    const book = shopBooks[currentIndex];
+
+    return (
+      <section className="planner-panel planner-shop-board" aria-labelledby="planner-shop-books-title">
+        <div className="planner-shop-board-heading">
+          <div>
+            <p className="planner-eyebrow">PAZ SHOP · BOOKS</p>
+            <h2 id="planner-shop-books-title">Find your next good read.</h2>
+          </div>
+          {shopBooks.length > 1 && (
+            <div className="planner-shop-book-controls" role="group" aria-label="Book carousel controls">
+              <button type="button" aria-label="Previous book" onClick={() => setActiveShopBookIndex((index) => (index - 1 + shopBooks.length) % shopBooks.length)}>‹</button>
+              <span aria-live="polite">{currentIndex + 1} / {shopBooks.length}</span>
+              <button type="button" aria-label={shopBooksPaused ? 'Resume automatic book slides' : 'Pause automatic book slides'} onClick={() => setShopBooksPaused((paused) => !paused)}>
+                {shopBooksPaused ? 'Play' : 'Pause'}
+              </button>
+              <button type="button" aria-label="Next book" onClick={() => setActiveShopBookIndex((index) => (index + 1) % shopBooks.length)}>›</button>
+            </div>
+          )}
+        </div>
+
+        {shopBooksLoading ? (
+          <p className="planner-shop-book-message" role="status">Loading published PAZ Shop books…</p>
+        ) : shopBooksError ? (
+          <div className="planner-shop-book-message" role="alert">
+            <p>{shopBooksError}</p>
+            <button type="button" className="planner-retry-button" onClick={() => setShopBooksReload((reload) => reload + 1)}>Try loading books again</button>
+          </div>
+        ) : !book ? (
+          <p className="planner-shop-book-message">There are no PAZ Shop books available right now.</p>
+        ) : (
+          <article className="planner-shop-book-slide" key={book.id} aria-live={shopBooksPaused ? 'polite' : 'off'}>
+            <ProductCover product={book} className="planner-shop-book-cover" />
+            <div className="planner-shop-book-copy">
+              <span className="planner-shop-book-category">{book.category || 'PAZ Shop book'}</span>
+              <h3>{book.title}</h3>
+              <p>{book.description || 'Discover this book in the PAZ Shop.'}</p>
+              <a className="planner-shop-book-link" href={getShopBookUrl(book)} target="_blank" rel="noopener noreferrer">
+                Open in browser <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </article>
+        )}
+      </section>
+    );
+  };
 
   const renderPulse = () => {
     if (!dataReady) {
@@ -1412,6 +1531,13 @@ function PlannerPage() {
   const accountName = session?.user?.user_metadata?.full_name || planner.name || 'Your planner profile';
   const isMoreTab = activeTab === 'more';
   const isMoreHome = isMoreTab && moreSection === 'home';
+  useEffect(() => {
+    if (!session || lifeSuccessVisible || activeTab !== 'life' || shopBooksPaused || shopBooks.length < 2) return undefined;
+    const timer = window.setInterval(() => {
+      setActiveShopBookIndex((index) => (index + 1) % shopBooks.length);
+    }, 7000);
+    return () => window.clearInterval(timer);
+  }, [activeShopBookIndex, activeTab, lifeSuccessVisible, session, shopBooks.length, shopBooksPaused]);
   const firstName = String(planner.name ?? '').trim().split(/\s+/)[0] || 'there';
   const profileAvatarUrl = session?.user?.user_metadata?.avatar_url
     || session?.user?.user_metadata?.picture
@@ -1639,6 +1765,7 @@ function PlannerPage() {
               <span className="planner-save-caption"><i />{displaySaveStatus}</span>
             </div>
           </section>}
+          {activeTab === 'life' && renderShopBookBoard()}
           {!isMoreTab && <div className="planner-year-toolbar">
             <div className="planner-year-selector" ref={yearMenuRef}>
               <span className="planner-year-label">YOUR ANNUAL PLANS</span>

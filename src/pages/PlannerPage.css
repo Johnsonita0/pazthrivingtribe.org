@@ -154,6 +154,28 @@
 .planner-welcome-theme { display: grid; gap: 3px; }
 .planner-welcome-theme span { color: #b7d0c0; font-size: 9px; font-weight: 700; letter-spacing: .13em; }
 .planner-welcome-theme strong { color: var(--planner-gold); font: 700 15px 'DM Sans', sans-serif; }
+.planner-shop-board { background: linear-gradient(135deg,#fff 0%,#f2f7f3 100%); }
+.planner-shop-board-heading { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 16px; }
+.planner-shop-board-heading .planner-eyebrow { margin-bottom: 4px; color: var(--planner-green); }
+.planner-shop-board-heading h2 { margin: 0; color: var(--planner-green-dark); font: 800 18px/1.3 'DM Sans',sans-serif; }
+.planner-shop-book-slide { display: grid; grid-template-columns: minmax(130px,190px) minmax(0,1fr); align-items: stretch; gap: 22px; min-height: 190px; padding: 15px; border: 1px solid #e0e9e2; border-radius: 12px; background: #fff; }
+.planner-shop-book-cover { display: block; width: 100%; height: 100%; min-height: 180px; border-radius: 8px; object-fit: cover; }
+.planner-shop-book-copy { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 3px 0; }
+.planner-shop-book-category { color: #66836d; font-size: 9px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.planner-shop-book-copy h3 { margin: 6px 0 8px; color: var(--planner-green-dark); font: 800 18px/1.35 'DM Sans',sans-serif; overflow-wrap: anywhere; }
+.planner-shop-book-copy > p { display: -webkit-box; margin: 0 0 14px; overflow: hidden; color: var(--planner-muted); font-size: 11px; line-height: 1.6; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.planner-shop-book-link { display: inline-flex; align-items: center; gap: 8px; margin-top: auto; padding: 10px 14px; border-radius: 999px; background: var(--planner-green-dark); color: #fff; font-size: 10px; font-weight: 800; text-decoration: none; }
+.planner-shop-book-link:hover { background: var(--planner-green); }
+.planner-shop-book-controls { display: flex; align-items: center; gap: 7px; }
+.planner-shop-book-controls button { min-width: 32px; height: 32px; padding: 0 9px; border: 1px solid #dce8e0; border-radius: 999px; background: #fff; color: var(--planner-green-dark); font-size: 10px; font-weight: 700; }
+.planner-shop-book-controls button[aria-label="Next book"],.planner-shop-book-controls button[aria-label="Previous book"] { font-size: 17px; line-height: 1; }
+.planner-shop-book-controls span { color: var(--planner-muted); font-size: 9px; white-space: nowrap; }
+.planner-shop-book-message { margin: 0; padding: 13px; border-radius: 9px; background: #fff; color: var(--planner-muted); font-size: 11px; }
+.planner-shop-book-message p { margin: 0; }
+.planner-year-theme { display: grid; gap: 5px; margin: 18px 0; padding: 14px 16px; border-left: 4px solid var(--planner-gold); border-radius: 8px; background: #f2f7f3; }
+.planner-year-theme span { color: #66836d; font-size: 9px; font-weight: 800; letter-spacing: .12em; }
+.planner-year-theme strong { color: var(--planner-green-dark); font: 800 16px/1.4 'DM Sans',sans-serif; overflow-wrap: anywhere; }
+.planner-year-theme small { color: var(--planner-muted); font-size: 10px; }
 .planner-progress-card { position: relative; z-index: 1; width: 230px; flex: 0 0 230px; padding: 18px; border: 0; border-radius: 14px; background: #fff; box-shadow: 0 10px 24px rgba(0,0,0,.1); }
 .planner-progress-label span { color: #6f7d73; font-size: 9px; font-weight: 700; letter-spacing: .13em; }
 .planner-progress-label { display: flex; justify-content: space-between; align-items: center; }
@@ -360,6 +382,14 @@
   .planner-welcome h1 { font-size: clamp(38px, 10vw, 51px); }
   .planner-welcome-copy > p:not(.planner-eyebrow) { margin: 7px 0 12px; font-size: 11px; line-height: 1.6; }
   .planner-welcome-theme strong { font-size: 13px; }
+  .planner-shop-board-heading { align-items: flex-start; flex-wrap: wrap; }
+  .planner-shop-board-heading h2 { font-size: 16px; }
+  .planner-shop-book-controls { margin-left: auto; }
+  .planner-shop-book-slide { grid-template-columns: minmax(95px,120px) minmax(0,1fr); gap: 13px; padding: 11px; }
+  .planner-shop-book-cover { min-height: 150px; }
+  .planner-shop-book-copy h3 { font-size: 14px; }
+  .planner-shop-book-copy > p { font-size: 10px; -webkit-line-clamp: 4; }
+  .planner-shop-book-link { padding: 9px 11px; font-size: 9px; }
   .planner-progress-card { width: 100%; flex: auto; padding: 12px 13px; border-radius: 11px; }
   .planner-progress-label strong { font-size: 19px; }
   .planner-progress-divider { margin: 10px 0 8px; }
