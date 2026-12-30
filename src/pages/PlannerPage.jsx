@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import ProductCover from '../components/ProductCover';
 import { legalDocuments } from '../legalDocuments';
 import { isSupabaseStub, supabase } from '../supabaseClient';
@@ -87,7 +88,8 @@ function isPlannerInstalled() {
 function isIosDevice() {
   if (typeof navigator === 'undefined') return false;
   return /iPad|iPhone|iPod/i.test(navigator.userAgent)
-    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    || (navigator.maxTouchPoints > 1
+      && (navigator.platform === 'MacIntel' || /Macintosh/i.test(navigator.userAgent)));
 }
 
 function decodeVapidKey(value) {
@@ -776,6 +778,7 @@ function PlannerPage() {
         setYearMenuOpen(false);
         setHeaderMenu(null);
         setDialog(null);
+        setInstallHelp(false);
       }
     };
     document.addEventListener('pointerdown', closeOnOutsideClick);
@@ -1585,13 +1588,16 @@ function PlannerPage() {
   };
 
   const installApp = async () => {
-    if (!installPrompt) {
-      setInstallHelp(true);
-      setShowInstallNudge(false);
-      return;
-    }
-    setInstalling(true);
+    if (installing) return;
+    flushSync(() => setInstalling(true));
+    setInstallHelp(false);
     try {
+      if (!installPrompt) {
+        await new Promise((resolve) => window.setTimeout(resolve, 350));
+        setInstallHelp(true);
+        setShowInstallNudge(false);
+        return;
+      }
       await installPrompt.prompt();
       const { outcome } = await installPrompt.userChoice;
       setInstallPrompt(null);
@@ -1607,6 +1613,7 @@ function PlannerPage() {
       console.error('Planner installation could not be started:', error);
       setInstallPrompt(null);
       setInstallHelp(true);
+      setShowInstallNudge(false);
     } finally {
       setInstalling(false);
     }
@@ -2366,9 +2373,7 @@ function PlannerPage() {
   const isMoreTab = activeTab === 'more';
   const isMoreHome = isMoreTab && moreSection === 'home';
   const isIos = isIosDevice();
-  const installHelpMessage = isIos
-    ? 'To add PAZ Planner on iPhone or iPad, open this page in Safari, tap Share, choose “Add to Home Screen”, then tap Add.'
-    : 'If no prompt appears, use the install icon in Chrome or Edge’s address bar or browser menu. On Android, choose “Install app” or “Add to Home screen”.';
+  const installBusyLabel = installPrompt ? 'Opening…' : 'Preparing…';
   useEffect(() => {
     if (!session || successStep || activeTab !== 'life' || shopBooksPaused || shopBooks.length < 2) return undefined;
     const timer = window.setInterval(() => {
@@ -2437,8 +2442,9 @@ function PlannerPage() {
         <div className="planner-topbar-actions" ref={headerMenuRef}>
           {session && <span className="planner-saved-indicator"><i />{displaySaveStatus}</span>}
           {!isInstalled && !showInstallNudge && (
-            <button className="planner-install-button" type="button" onClick={installApp} disabled={installing}>
-              {installing ? 'Opening…' : isIos ? 'Add to Home' : 'Install app'}
+            <button className="planner-install-button" type="button" onClick={installApp} disabled={installing} aria-busy={installing}>
+              {installing && <span className="planner-install-spinner" aria-hidden="true" />}
+              {installing ? installBusyLabel : isIos ? 'Add to Home' : 'Install app'}
             </button>
           )}
           <button
@@ -2561,8 +2567,9 @@ function PlannerPage() {
             <strong>Install PAZ Planner on this device</strong>
             <span>Get quick access and an app-like experience. You can keep using the planner in your browser too.</span>
           </div>
-          <button type="button" className="planner-install-banner-action" onClick={installApp} disabled={installing}>
-            {installing ? 'Opening…' : installPrompt ? 'Install app' : isIos ? 'Add to Home' : 'How to install'}
+          <button type="button" className="planner-install-banner-action" onClick={installApp} disabled={installing} aria-busy={installing}>
+            {installing && <span className="planner-install-spinner" aria-hidden="true" />}
+            {installing ? installBusyLabel : installPrompt ? 'Install app' : isIos ? 'Add to Home' : 'How to install'}
           </button>
           <button
             type="button"
@@ -2615,8 +2622,12 @@ function PlannerPage() {
                 {authMode === 'signup' ? 'Sign in' : 'Create an account'}
               </button>
             </p>
-            {!isInstalled && !showInstallNudge && <button type="button" className="planner-install-link" onClick={installApp}>{isIos ? '＋ Add PAZ Planner' : '＋ Install PAZ Planner'}</button>}
-            {installHelp && <p className="planner-install-help" role="status">{installHelpMessage}</p>}
+            {!isInstalled && !showInstallNudge && (
+              <button type="button" className="planner-install-link" onClick={installApp} disabled={installing} aria-busy={installing}>
+                {installing && <span className="planner-install-spinner" aria-hidden="true" />}
+                {installing ? installBusyLabel : isIos ? '＋ Add PAZ Planner' : '＋ Install PAZ Planner'}
+              </button>
+            )}
           </div>
         </section>
       ) : successStep ? (
@@ -2702,7 +2713,6 @@ function PlannerPage() {
               Retry loading your planner
             </button>
           )}
-          {installHelp && <div className="planner-install-help planner-dashboard-help" role="status">{installHelpMessage}</div>}
           {activeTab === 'more' && moreSection !== 'home' && (
             <button type="button" className="planner-subpage-back" onClick={() => setMoreSection('home')}>More</button>
           )}
@@ -2777,6 +2787,30 @@ function PlannerPage() {
             ))}
           </nav>
         </footer>
+      )}
+      {installHelp && (
+        <div className="planner-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setInstallHelp(false); }}>
+          <section className="planner-modal planner-install-guide" role="dialog" aria-modal="true" aria-labelledby="planner-install-guide-title">
+            <button className="planner-modal-close" type="button" aria-label="Close install instructions" onClick={() => setInstallHelp(false)}>×</button>
+            <p className="planner-eyebrow">{isIos ? 'INSTALL ON IPHONE OR IPAD' : 'INSTALL PAZ PLANNER'}</p>
+            <h2 id="planner-install-guide-title">{isIos ? 'Add PAZ Planner to your Home Screen' : 'Install PAZ Planner on this device'}</h2>
+            {isIos ? (
+              <>
+                <p>iPhone and iPad do not show an automatic install prompt. Complete these steps in Safari:</p>
+                <ol>
+                  <li>Open this page in Safari. If it opened inside another app, choose the option to open it in Safari.</li>
+                  <li>Tap the Share button in Safari.</li>
+                  <li>Choose <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.</li>
+                </ol>
+              </>
+            ) : (
+              <p>If no install prompt appeared, use the install icon in Chrome or Edge’s address bar or browser menu. On Android, choose “Install app” or “Add to Home screen”.</p>
+            )}
+            <div className="planner-modal-actions">
+              <button type="button" className="planner-modal-primary" onClick={() => setInstallHelp(false)}>Got it</button>
+            </div>
+          </section>
+        </div>
       )}
       {dialog && (
         <div className="planner-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null); }}>
