@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import AOS from 'aos';
+import 'aos/dist/aos.css';
 import ProductCover from '../components/ProductCover';
 import { legalDocuments } from '../legalDocuments';
 import { isSupabaseStub, supabase } from '../supabaseClient';
@@ -513,8 +515,162 @@ function hasSavedGrowthData(planner) {
   return values.some((value) => String(value ?? '').trim());
 }
 
+const PLANNER_ONBOARDING_SLIDES = [
+  {
+    id: 'life',
+    eyebrow: 'REFLECT',
+    title: 'My Life',
+    copy: 'Look back with honesty and gratitude. Reflect on the past year, recognize what matters, and choose a theme for the year ahead.',
+    artLabel: 'An open journal with reflection prompts'
+  },
+  {
+    id: 'year',
+    eyebrow: 'MAKE A PLAN',
+    title: 'Current Year',
+    copy: 'Turn what you learned into meaningful goals, practical next steps, and commitments for the year. Complete and save My Life to unlock this section.',
+    artLabel: 'A calendar with a goal checklist'
+  },
+  {
+    id: 'growth',
+    eyebrow: 'GROW WITH INTENTION',
+    title: 'My Growth',
+    copy: 'Choose the habits, skills, and character you want to develop, then set milestones to help you notice your progress. This opens after you set your Current Year goals.',
+    artLabel: 'A growing plant beside progress milestones'
+  }
+];
+
+function PlannerOnboardingIllustration({ slide }) {
+  return (
+    <svg className={`planner-onboarding-art planner-onboarding-art-${slide}`} viewBox="0 0 360 260" role="img" aria-label={PLANNER_ONBOARDING_SLIDES.find((item) => item.id === slide)?.artLabel}>
+      <ellipse className="planner-onboarding-art-shadow" cx="180" cy="225" rx="116" ry="13" />
+      <circle className="planner-onboarding-art-orbit" cx="180" cy="127" r="91" />
+      {slide === 'life' && (
+        <>
+          <rect className="planner-onboarding-art-card planner-onboarding-float" x="91" y="53" width="178" height="149" rx="17" />
+          <path className="planner-onboarding-art-spine" d="M180 57v141" />
+          <path className="planner-onboarding-art-lines" d="M111 89h49m-49 13h42m-42 43h48m-48 13h40m43-69h47m-47 13h41m-41 43h46m-46 13h37" />
+          <path className="planner-onboarding-art-heart planner-onboarding-float" d="M180 127c-12-17-34 1 0 24 34-23 12-41 0-24Z" />
+          <circle className="planner-onboarding-art-sparkle planner-onboarding-sparkle-one" cx="72" cy="85" r="5" />
+          <circle className="planner-onboarding-art-sparkle planner-onboarding-sparkle-two" cx="286" cy="169" r="7" />
+          <path className="planner-onboarding-art-star" d="m277 56 4 9 10 1-8 7 2 10-8-5-9 5 3-10-8-7 10-1z" />
+        </>
+      )}
+      {slide === 'year' && (
+        <>
+          <rect className="planner-onboarding-art-calendar planner-onboarding-float" x="104" y="48" width="152" height="159" rx="16" />
+          <path className="planner-onboarding-art-calendar-top" d="M104 84h152" />
+          <path className="planner-onboarding-art-ring" d="M140 42v19m80-19v19" />
+          <text className="planner-onboarding-art-year" x="180" y="75" textAnchor="middle">YOUR YEAR</text>
+          <path className="planner-onboarding-art-checks" d="m126 111 5 5 9-10m12 7h69m-95 26 5 5 9-10m12 7h69m-95 26 5 5 9-10m12 7h48" />
+          <circle className="planner-onboarding-art-sparkle planner-onboarding-sparkle-one" cx="82" cy="154" r="6" />
+          <circle className="planner-onboarding-art-sparkle planner-onboarding-sparkle-two" cx="280" cy="90" r="5" />
+          <path className="planner-onboarding-art-star" d="m271 175 4 9 10 1-8 7 2 10-8-5-9 5 3-10-8-7 10-1z" />
+        </>
+      )}
+      {slide === 'growth' && (
+        <>
+          <path className="planner-onboarding-art-pot" d="M114 164h132l-14 43h-104z" />
+          <path className="planner-onboarding-art-stem" d="M180 166v-61" />
+          <path className="planner-onboarding-art-leaf planner-onboarding-leaf-left" d="M179 139c-31 1-46-15-43-42 25 1 42 14 43 42Z" />
+          <path className="planner-onboarding-art-leaf planner-onboarding-leaf-right" d="M181 119c1-31 17-46 44-43-1 25-14 42-44 43Z" />
+          <path className="planner-onboarding-art-vein" d="m143 103 32 31m40-49-30 31" />
+          <rect className="planner-onboarding-art-step" x="80" y="178" width="19" height="30" rx="5" />
+          <rect className="planner-onboarding-art-step planner-onboarding-step-tall" x="260" y="149" width="19" height="59" rx="5" />
+          <path className="planner-onboarding-art-progress" d="m84 162 45-23 34 8 57-54 54-20" />
+          <circle className="planner-onboarding-art-sparkle planner-onboarding-sparkle-one" cx="112" cy="73" r="5" />
+          <circle className="planner-onboarding-art-sparkle planner-onboarding-sparkle-two" cx="281" cy="121" r="7" />
+          <path className="planner-onboarding-art-star" d="m73 115 4 9 10 1-8 7 2 10-8-5-9 5 3-10-8-7 10-1z" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function PlannerWelcomeIntro({ onLogin }) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const pointerStart = useRef(null);
+  const slide = PLANNER_ONBOARDING_SLIDES[activeIndex];
+  const goToSlide = (index) => setActiveIndex(Math.max(0, Math.min(index, PLANNER_ONBOARDING_SLIDES.length - 1)));
+
+  useEffect(() => {
+    AOS.init({ duration: 650, easing: 'ease-out-cubic', once: false, offset: 0 });
+    return () => AOS.refresh();
+  }, []);
+
+  useEffect(() => {
+    AOS.refreshHard();
+  }, [activeIndex]);
+
+  const handlePointerDown = (event) => {
+    pointerStart.current = event.clientX;
+  };
+  const handlePointerUp = (event) => {
+    if (pointerStart.current === null) return;
+    const distance = event.clientX - pointerStart.current;
+    pointerStart.current = null;
+    if (distance < -48) goToSlide(activeIndex + 1);
+    if (distance > 48) goToSlide(activeIndex - 1);
+  };
+
+  return (
+    <section
+      className="planner-onboarding"
+      aria-label="Meet your planner"
+      tabIndex={0}
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={() => { pointerStart.current = null; }}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowRight') goToSlide(activeIndex + 1);
+        if (event.key === 'ArrowLeft') goToSlide(activeIndex - 1);
+      }}
+    >
+      <div className="planner-onboarding-content" key={slide.id}>
+        <div className="planner-onboarding-copy">
+          <p className="planner-eyebrow" data-aos="fade-down">{slide.eyebrow}</p>
+          <h1 data-aos="fade-up" data-aos-delay="100">{slide.title}<span>.</span></h1>
+          <p className="planner-onboarding-description" data-aos="fade-up" data-aos-delay="200">{slide.copy}</p>
+          <p className="planner-onboarding-save" data-aos="fade-up" data-aos-delay="350">
+            <span aria-hidden="true">✓</span>
+            Once you sign in, your plan saves as you write. Come back anytime and continue where you left off.
+          </p>
+        </div>
+        <div className="planner-onboarding-illustration" data-aos="zoom-in" data-aos-delay="200">
+          <PlannerOnboardingIllustration slide={slide.id} />
+        </div>
+      </div>
+      <div className="planner-onboarding-footer">
+        <div className="planner-onboarding-progress" aria-hidden="true" data-aos="fade-up" data-aos-delay="400">
+          {PLANNER_ONBOARDING_SLIDES.map((item, index) => (
+            <span key={item.id} className={index === activeIndex ? 'is-active' : ''} />
+          ))}
+        </div>
+        <span className="planner-onboarding-swipe" aria-hidden="true" data-aos="fade-up" data-aos-delay="450">SWIPE TO EXPLORE</span>
+        <div className="planner-onboarding-actions">
+          <button
+            type="button"
+            className="planner-onboarding-next"
+            data-aos="fade-up"
+            data-aos-delay="500"
+            onClick={() => activeIndex === PLANNER_ONBOARDING_SLIDES.length - 1 ? onLogin() : goToSlide(activeIndex + 1)}
+            aria-label={activeIndex === PLANNER_ONBOARDING_SLIDES.length - 1 ? 'Log in to your planner' : `Next — ${PLANNER_ONBOARDING_SLIDES[activeIndex + 1].title}`}
+          >
+            {activeIndex === PLANNER_ONBOARDING_SLIDES.length - 1 ? 'Login' : 'Next'}
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function PlannerPage() {
   const [session, setSession] = useState(null);
+  const [authSessionReady, setAuthSessionReady] = useState(isSupabaseStub);
+  const [plannerIntroVisible, setPlannerIntroVisible] = useState(true);
+  const updateSession = useCallback((nextSession) => {
+    setSession(nextSession);
+    if (nextSession) setPlannerIntroVisible(false);
+  }, []);
   const [planner, setPlanner] = useState(EMPTY_PLANNER);
   const [selectedYear, setSelectedYear] = useState(DEFAULT_PLAN_YEAR);
   const [memoryVerse, setMemoryVerse] = useState(null);
@@ -819,8 +975,9 @@ function PlannerPage() {
     let active = true;
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (active) {
-        setSession(nextSession);
+        updateSession(nextSession);
         setDataReady(false);
+        setAuthSessionReady(true);
       }
       const pendingWelcome = getPendingAccountWelcome();
       const pendingMatchesUser = pendingWelcome
@@ -845,15 +1002,19 @@ function PlannerPage() {
     supabase.auth.getSession().then(({ data, error }) => {
       if (!active) return;
       if (error) setAuthError(error.message);
-      setSession(data?.session || null);
+      updateSession(data?.session || null);
+      setAuthSessionReady(true);
     }).catch((error) => {
-      if (active) setAuthError(error?.message || 'Unable to check your sign-in status.');
+      if (active) {
+        setAuthError(error?.message || 'Unable to check your sign-in status.');
+        setAuthSessionReady(true);
+      }
     });
     return () => {
       active = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [updateSession]);
 
   useEffect(() => {
     let active = true;
@@ -1362,7 +1523,7 @@ function PlannerPage() {
           }
         }
         if (data.session) {
-          setSession(data.session);
+          updateSession(data.session);
           setAuthNotice(welcomeEmailPending
             ? 'Your planner account is ready, but the welcome email could not be sent yet.'
             : 'Your planner account is ready.');
@@ -1379,7 +1540,7 @@ function PlannerPage() {
         });
         if (error) throw error;
         if (!data.session) throw new Error('Sign-in did not return an active session. Please try again.');
-        setSession(data.session);
+        updateSession(data.session);
       }
       setAuthPassword('');
     } catch (error) {
@@ -1742,6 +1903,7 @@ function PlannerPage() {
 
   const openAuthForm = (mode) => {
     setHeaderMenu(null);
+    setPlannerIntroVisible(false);
     setAuthMode(mode);
     window.requestAnimationFrame(() => {
       const authCard = document.querySelector('.planner-auth-card');
@@ -2657,7 +2819,11 @@ function PlannerPage() {
       )}
       {appRefreshError && <p className="planner-refresh-error" role="alert">{appRefreshError}</p>}
 
-      {!session ? (
+      {!authSessionReady ? (
+        <section className="planner-onboarding-loading" role="status">Checking your saved planner…</section>
+      ) : !session && plannerIntroVisible ? (
+        <PlannerWelcomeIntro onLogin={() => openAuthForm('login')} />
+      ) : !session ? (
         <section className="planner-auth-layout">
           <div className="planner-auth-copy">
             <p className="planner-eyebrow">A LITTLE SPACE TO BECOME</p>
