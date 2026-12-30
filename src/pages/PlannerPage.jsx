@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import ProductCover from '../components/ProductCover';
+import { legalDocuments } from '../legalDocuments';
 import { isSupabaseStub, supabase } from '../supabaseClient';
 import './PlannerPage.css';
 
@@ -51,6 +52,42 @@ function decodeVapidKey(value) {
   return Uint8Array.from(window.atob(padded), (character) => character.charCodeAt(0));
 }
 
+const GOAL_STATUS_OPTIONS = [
+  { value: 'not-started', label: 'Not started' },
+  { value: 'in-progress', label: 'In progress' },
+  { value: 'achieved', label: 'Achieved' }
+];
+
+function createPlannerGoalId() {
+  return globalThis.crypto?.randomUUID?.() || `goal-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function createPlannerGoal() {
+  return {
+    id: createPlannerGoalId(),
+    goal: '',
+    action: '',
+    goalDueDate: '',
+    goalStatus: 'not-started',
+    growthFocusIndex: '',
+    growthMilestone: '',
+    growthMilestoneDueDate: '',
+    growthMilestoneStatus: 'not-started',
+    growthAchievement: ''
+  };
+}
+
+function normalizePlannerStatus(value) {
+  const status = String(value ?? '').toLowerCase();
+  return GOAL_STATUS_OPTIONS.some((option) => option.value === status) ? status : 'not-started';
+}
+
+function normalizePlannerDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : '';
+}
+
 const EMPTY_PLANNER = {
   name: '',
   gender: '',
@@ -61,9 +98,11 @@ const EMPTY_PLANNER = {
   ratings: Array(10).fill(''),
   focusAreas: Array(3).fill(''),
   focusMilestones: Array(3).fill(''),
+  focusMilestoneDueDates: Array(3).fill(''),
+  focusMilestoneStatuses: Array(3).fill('not-started'),
   growth: Array(7).fill(''),
   qualities: Array(3).fill(''),
-  goals: Array.from({ length: 5 }, () => ({ goal: '', action: '', growthFocusIndex: '', growthMilestone: '', growthAchievement: '' })),
+  goals: Array.from({ length: 5 }, createPlannerGoal),
   lifeSetupComplete: false,
   firstStep: '',
   stop: Array(5).fill(''),
@@ -155,9 +194,22 @@ function normalizePlanner(value) {
     ratings: array('ratings', 10, EMPTY_PLANNER.ratings),
     focusAreas: array('focusAreas', 3, EMPTY_PLANNER.focusAreas),
     focusMilestones: array('focusMilestones', 3, EMPTY_PLANNER.focusMilestones),
+    focusMilestoneDueDates: array('focusMilestoneDueDates', 3, EMPTY_PLANNER.focusMilestoneDueDates).map(normalizePlannerDate),
+    focusMilestoneStatuses: array('focusMilestoneStatuses', 3, EMPTY_PLANNER.focusMilestoneStatuses).map(normalizePlannerStatus),
     growth: array('growth', 7, EMPTY_PLANNER.growth),
     qualities: array('qualities', 3, EMPTY_PLANNER.qualities),
-    goals: sourceGoals.map((goal) => ({ goal: '', action: '', growthFocusIndex: '', growthMilestone: '', growthAchievement: '', ...goal })),
+    goals: sourceGoals.map((goal) => {
+      const sourceGoal = goal && typeof goal === 'object' && !Array.isArray(goal) ? goal : {};
+      return {
+        ...createPlannerGoal(),
+        ...sourceGoal,
+        id: typeof sourceGoal.id === 'string' && sourceGoal.id.trim() ? sourceGoal.id : createPlannerGoalId(),
+        goalDueDate: normalizePlannerDate(sourceGoal.goalDueDate),
+        goalStatus: normalizePlannerStatus(sourceGoal.goalStatus),
+        growthMilestoneDueDate: normalizePlannerDate(sourceGoal.growthMilestoneDueDate),
+        growthMilestoneStatus: normalizePlannerStatus(sourceGoal.growthMilestoneStatus)
+      };
+    }),
     stop: array('stop', 5, EMPTY_PLANNER.stop),
     start: array('start', 5, EMPTY_PLANNER.start),
     continue: array('continue', 5, EMPTY_PLANNER.continue),
@@ -718,7 +770,7 @@ function PlannerPage() {
     }));
   };
   const addGoal = () => {
-    setPlanner((current) => ({ ...current, goals: [...current.goals, { goal: '', action: '', growthFocusIndex: '', growthMilestone: '', growthAchievement: '' }] }));
+    setPlanner((current) => ({ ...current, goals: [...current.goals, createPlannerGoal()] }));
   };
   const saveMyLife = () => {
     if (!lifeComplete || !dataReady || !isOnline || lifeSaveRequested) return;
@@ -1198,8 +1250,13 @@ function PlannerPage() {
       {planner.focusAreas.map((area, index) => String(area ?? '').trim() ? (
         <div className="planner-goal-milestone" key={`focus-${index}`}>
           {makeInput(`Milestone for: ${area}`, planner.focusMilestones[index], (value) => updateArrayValue('focusMilestones', index, value), { placeholder: 'What will you work toward in this area?' })}
+          <div className="planner-goal-deadline-grid">
+            {makeInput('Estimated achievement date', planner.focusMilestoneDueDates[index], (value) => updateArrayValue('focusMilestoneDueDates', index, value), { type: 'date' })}
+            {makeSelect('Progress status', planner.focusMilestoneStatuses[index], (value) => updateArrayValue('focusMilestoneStatuses', index, value), GOAL_STATUS_OPTIONS)}
+          </div>
         </div>
       ) : null)}
+      <p className="planner-goal-reminder-note">Set a date and status for each goal or milestone. If device notifications are enabled, we’ll remind you at 9 a.m. in your device time zone on the date and weekly until you mark it Achieved—even when the app is closed.</p>
       {planner.goals.map((goal, index) => String(goal.goal ?? '').trim() ? (
         <article className="planner-goal-comparison" key={`goal-${index}`}>
           <div>
@@ -1214,6 +1271,10 @@ function PlannerPage() {
             <p className="planner-goal-comparison-context">Last year, you identified “{planner.focusAreas[Number(goal.growthFocusIndex)]}” as an area for attention.</p>
           )}
           {makeInput(`Growth milestone for: ${goal.goal}`, goal.growthMilestone, (value) => updateGoal(index, 'growthMilestone', value), { placeholder: 'What step will move this goal forward?' })}
+          <div className="planner-goal-deadline-grid">
+            {makeInput('Estimated achievement date', goal.growthMilestoneDueDate, (value) => updateGoal(index, 'growthMilestoneDueDate', value), { type: 'date' })}
+            {makeSelect('Progress status', goal.growthMilestoneStatus, (value) => updateGoal(index, 'growthMilestoneStatus', value), GOAL_STATUS_OPTIONS)}
+          </div>
           {makeInput(`Achievement or effect I expect from: ${goal.goal}`, goal.growthAchievement, (value) => updateGoal(index, 'growthAchievement', value), { placeholder: 'What result will show this goal made a difference?' })}
         </article>
       ) : null)}
@@ -1262,6 +1323,10 @@ function PlannerPage() {
               {makeInput('My goal', goal.goal, (value) => updateGoal(index, 'goal', value))}
               {makeInput('Action I will take', goal.action, (value) => updateGoal(index, 'action', value))}
               <button type="button" className="planner-remove-goal" aria-label="Remove this goal" onClick={() => setDialog({ type: 'removeGoal', index })}>Remove</button>
+              <div className="planner-goal-deadline-grid">
+                {makeInput('Estimated achievement date', goal.goalDueDate, (value) => updateGoal(index, 'goalDueDate', value), { type: 'date' })}
+                {makeSelect('Progress status', goal.goalStatus, (value) => updateGoal(index, 'goalStatus', value), GOAL_STATUS_OPTIONS)}
+              </div>
             </div>
           ))}
         </div>
@@ -1623,8 +1688,8 @@ function PlannerPage() {
                   {!session
                     ? 'Sign in to enable notifications on this device.'
                     : pushStatus === 'enabled'
-                      ? pushMessage || 'A weekly reminder is set for Monday at 9:00 AM local time.'
-                      : pushMessage || 'Get a weekly reminder, even when the planner is closed.'}
+                      ? pushMessage || 'Weekly check-ins and goal or milestone deadline reminders are set for 9:00 AM local time.'
+                      : pushMessage || 'Get weekly check-ins and deadline reminders, even when the planner is closed.'}
                 </p>
                 {session && pushSupported && (
                   <button
@@ -1842,11 +1907,38 @@ function PlannerPage() {
           ))}
         </nav>
       )}
-      {!session && <p className="planner-footer">A PAZ THRIVING TRIBE RESOURCE <span>·</span> GROW WITH GRACE</p>}
+      {session ? (
+        <footer className="planner-footer planner-dashboard-footer">
+          <span>A PAZ THRIVING TRIBE RESOURCE <i>·</i> GROW WITH GRACE</span>
+          <button type="button" onClick={() => setDialog({ type: 'privacy' })}>Privacy &amp; Data Use</button>
+        </footer>
+      ) : <p className="planner-footer">A PAZ THRIVING TRIBE RESOURCE <span>·</span> GROW WITH GRACE</p>}
       {dialog && (
         <div className="planner-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null); }}>
-          <section className="planner-modal" role="dialog" aria-modal="true" aria-labelledby="planner-modal-title">
+          <section className={`planner-modal ${dialog.type === 'privacy' ? 'planner-privacy-modal' : ''}`} role="dialog" aria-modal="true" aria-labelledby="planner-modal-title">
             <button className="planner-modal-close" type="button" aria-label="Close dialog" onClick={() => setDialog(null)}>×</button>
+            {dialog.type === 'privacy' && (
+              <div className="planner-privacy-content">
+                <p className="planner-eyebrow">YOUR DATA, USED WITH CARE</p>
+                <h2 id="planner-modal-title">Privacy &amp; Data Use</h2>
+                <p>{legalDocuments.privacy.introduction}</p>
+                <section>
+                  <h3>Your planner information</h3>
+                  <p>Your name, gender, pronouns, profile photo (including a Google account photo when available), reflections, annual plans, goals, milestone dates and progress statuses are stored with your account so the planner can save and restore your work.</p>
+                  <p>PAZ uses this information to provide the planner features. It is not sold. Please avoid adding details you would not want stored in an online account.</p>
+                </section>
+                <section>
+                  <h3>Device notifications</h3>
+                  <p>If you enable notifications, the planner stores this device’s push subscription and time zone to deliver reminders at about 9 a.m. local time. Reminder messages may include a goal or milestone title and are delivered through your browser or device push service. Due items are repeated weekly until marked Achieved. Open the bell menu to turn notifications off on this device.</p>
+                </section>
+                {legalDocuments.privacy.sections.map((section) => (
+                  <section key={section.title}>
+                    <h3>{section.title}</h3>
+                    {section.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+                  </section>
+                ))}
+              </div>
+            )}
             {dialog.type === 'newYear' && (
               <form onSubmit={startAnnualPlan}>
                 <p className="planner-eyebrow">A FRESH PAGE</p>

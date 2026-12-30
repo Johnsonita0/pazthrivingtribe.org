@@ -142,6 +142,9 @@
 .planner-success-screen .planner-primary-button { max-width: 340px; margin-top: 24px; }
 .planner-footer { margin: 0; padding: 0 20px 20px; color: #738078; text-align: center; font-size: 9px; letter-spacing: .14em; }
 .planner-footer span { margin: 0 6px; color: #92ae93; }
+.planner-dashboard-footer { display: grid; justify-items: center; gap: 9px; padding: 8px 20px calc(96px + env(safe-area-inset-bottom)); font-size: 9px; letter-spacing: .12em; }
+.planner-dashboard-footer i { margin: 0 6px; color: #92ae93; font-style: normal; }
+.planner-dashboard-footer button { padding: 3px 6px; border: 0; background: transparent; color: var(--planner-green-dark); font-size: 11px; font-weight: 700; letter-spacing: 0; text-decoration: underline; text-underline-offset: 3px; }
 
 .planner-dashboard { width: min(900px, calc(100% - 48px)); margin: 0 auto; padding: 25px 0 120px; }
 .planner-welcome { position: relative; min-height: 270px; display: flex; justify-content: space-between; align-items: center; gap: 32px; overflow: hidden; padding: 34px 42px; border-radius: 16px; background: var(--planner-green-dark); box-shadow: 0 12px 28px rgba(20,63,50,.12); }
@@ -274,6 +277,9 @@
 .planner-goal-milestones { margin-top: 0; }
 .planner-goal-milestone { padding: 14px 0; border-top: 1px solid #edf0ea; }
 .planner-goal-milestone:first-of-type { padding-top: 0; border-top: 0; }
+.planner-goal-deadline-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 11px; }
+.planner-goal-deadline-grid .planner-field { min-width: 0; }
+.planner-goal-reminder-note { margin: 13px 0 8px; color: #718076; font-size: 11px; line-height: 1.6; }
 .planner-small-heading { margin: 0 0 10px; font: 700 14px 'DM Sans', sans-serif; }
 .planner-growth-stack { display: grid; gap: 0; }
 .planner-growth-card { margin-bottom: 15px; }
@@ -285,6 +291,7 @@
 .planner-goal-row { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; align-items: end; gap: 12px; padding-bottom: 11px; border-bottom: 1px solid #eff1ed; }
 .planner-goal-row .planner-field > span { font-size: 10px; }
 .planner-goal-row input { padding: 9px 10px; }
+.planner-goal-row .planner-goal-deadline-grid { grid-column: 1 / -1; margin-top: 0; }
 .planner-commitment-group { margin-top: 25px; padding-top: 20px; border-top: 1px solid #edf0ea; }
 .planner-commitment-title { display: flex; align-items: baseline; gap: 12px; margin-bottom: 12px; }
 .planner-commitment-title span { color: #66836d; font-size: 10px; font-weight: 700; letter-spacing: .16em; }
@@ -326,6 +333,12 @@
 
 .planner-modal-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 18px; background: rgba(10,31,24,.68); backdrop-filter: blur(5px); }
 .planner-modal { position: relative; width: min(440px,100%); padding: 30px; border: 1px solid #e1e9e3; border-radius: 18px; background: #fff; box-shadow: 0 28px 80px rgba(0,0,0,.24); }
+.planner-privacy-modal { width: min(680px,100%); max-height: min(84vh,760px); overflow-y: auto; }
+.planner-privacy-content { padding-right: 5px; }
+.planner-privacy-content > p:not(.planner-eyebrow) { margin: 10px 0 17px; color: #6d7b72; font-size: 12px; line-height: 1.7; }
+.planner-privacy-content section { margin-top: 19px; padding-top: 15px; border-top: 1px solid #edf0ea; }
+.planner-privacy-content h3 { margin: 0 0 7px; color: var(--planner-ink); font: 700 14px 'DM Sans',sans-serif; }
+.planner-privacy-content section p { margin: 7px 0; color: #66756b; font-size: 11px; line-height: 1.7; }
 .planner-modal h2 { margin: 0 28px 8px 0; color: var(--planner-ink); font: 800 23px/1.3 'DM Sans',sans-serif; letter-spacing: -.03em; }
 .planner-modal > p,.planner-modal form > p:not(.planner-eyebrow):not(.planner-alert) { margin: 8px 0 18px; color: #6d7b72; font-size: 12px; line-height: 1.65; }
 .planner-modal-close { position: absolute; top: 13px; right: 14px; width: 33px; height: 33px; border: 0; border-radius: 50%; background: #f0f5f1; color: #5d7064; font-size: 21px; line-height: 1; }
@@ -375,6 +388,8 @@
   .planner-auth-form .planner-field input { padding: 10px 11px; }
   .planner-google-button { padding: 11px; }
   .planner-footer { padding-bottom: 13px; font-size: 8px; }
+  .planner-dashboard-footer { padding: 8px 12px calc(88px + env(safe-area-inset-bottom)); }
+  .planner-dashboard-footer button { font-size: 11px; }
   .planner-dashboard { width: calc(100% - 24px); padding: 13px 0 102px; }
   .planner-welcome { min-height: 0; align-items: stretch; flex-direction: column; gap: 14px; padding: 20px 17px; border-radius: 14px; }
   .planner-welcome .planner-eyebrow { font-size: 8px; }
@@ -412,6 +427,7 @@
   .planner-rating-options { width: 100%; justify-content: space-between; }
   .planner-rating-options button { width: 32px; height: 32px; }
   .planner-goal-row { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .planner-goal-deadline-grid { grid-template-columns: 1fr; gap: 9px; }
   .planner-remove-goal { justify-self: start; padding: 3px 0; }
   .planner-goal-list { gap: 10px; }
   .planner-commitment-list { grid-template-columns: 1fr; gap: 9px; }
@@ -439,6 +455,7 @@
   .planner-history-card { padding: 15px; }
   .planner-subpage-back { margin-top: -12px; }
   .planner-modal { padding: 25px 19px 19px; border-radius: 15px; }
+  .planner-privacy-modal { max-height: 88vh; }
   .planner-modal h2 { font-size: 20px; }
   .planner-modal-actions button { padding: 9px 12px; }
 }

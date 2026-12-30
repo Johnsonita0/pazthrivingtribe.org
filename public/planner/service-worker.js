@@ -1,4 +1,4 @@
-const CACHE_NAME = 'paz-planner-v4';
+const CACHE_NAME = 'paz-planner-v5';
 const APP_SHELL = [
   '/planner/',
   '/index.html',
@@ -33,18 +33,27 @@ self.addEventListener('push', (event) => {
     console.error('Planner push notification payload could not be read.', error);
     payload = {};
   }
+  const notificationUrl = typeof payload.url === 'string' && payload.url.startsWith('/planner/')
+    ? payload.url
+    : '/planner/';
   event.waitUntil(self.registration.showNotification(payload.title || 'PAZ Growth Planner', {
     body: payload.body || 'A moment to check in with your growth plan.',
     icon: '/planner/icon-192.png',
     badge: '/planner/icon-192.png',
-    tag: 'paz-planner-weekly-reminder',
-    data: { url: '/planner/' }
+    tag: payload.tag || 'paz-planner-reminder',
+    data: { url: notificationUrl }
   }));
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+    const targetUrl = new URL(event.notification.data?.url || '/planner/', self.location.origin);
+    if (targetUrl.origin !== self.location.origin || !targetUrl.pathname.startsWith('/planner/')) {
+      targetUrl.pathname = '/planner/';
+      targetUrl.search = '';
+      targetUrl.hash = '';
+    }
     const plannerClient = clients.find((client) => {
       try {
         return new URL(client.url).origin === self.location.origin
@@ -54,7 +63,7 @@ self.addEventListener('notificationclick', (event) => {
       }
     });
     if (plannerClient) return plannerClient.focus();
-    return self.clients.openWindow(new URL('/planner/', self.location.origin).href);
+    return self.clients.openWindow(targetUrl.href);
   }));
 });
 
