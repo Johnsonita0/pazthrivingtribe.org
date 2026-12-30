@@ -26,6 +26,8 @@ const getShopBookUrl = (book) => {
   return `https://pazthrivingtribe.org/shop?product=${encodeURIComponent(slug)}&app=1`;
 };
 
+const getShopBookActionLabel = (book) => (book.is_free ?? book.isFree) === true ? 'Read now' : 'Order now';
+
 function isPlannerInstalled() {
   if (typeof window === 'undefined') return false;
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
@@ -189,6 +191,7 @@ function normalizePlanner(value) {
   return {
     ...EMPTY_PLANNER,
     ...source,
+    gender: source.gender === 'woman' ? 'female' : source.gender === 'man' ? 'male' : typeof source.gender === 'string' ? source.gender : '',
     lifeSetupComplete: source.lifeSetupComplete === true,
     review: array('review', 7, EMPTY_PLANNER.review),
     ratings: array('ratings', 10, EMPTY_PLANNER.ratings),
@@ -1216,10 +1219,8 @@ function PlannerPage() {
         <div className="planner-field-grid">
           {makeInput('Your name', planner.name, (value) => updatePlanner('name', value))}
           {makeSelect('Gender', planner.gender, (value) => updatePlanner('gender', value), [
-            { value: 'woman', label: 'Woman' },
-            { value: 'man', label: 'Man' },
-            { value: 'non-binary', label: 'Non-binary' },
-            { value: 'prefer-not-to-say', label: 'Prefer not to say' }
+            { value: 'male', label: 'Male' },
+            { value: 'female', label: 'Female' }
           ])}
           {makeSelect('Preferred pronouns', planner.pronouns, (value) => updatePlanner('pronouns', value), [
             { value: 'she/her', label: 'She/her' },
@@ -1465,8 +1466,8 @@ function PlannerPage() {
               <span className="planner-shop-book-category">{book.category || 'PAZ Shop book'}</span>
               <h3>{book.title}</h3>
               <p>{book.description || 'Discover this book in the PAZ Shop.'}</p>
-              <a className="planner-shop-book-link" href={getShopBookUrl(book)} target="_blank" rel="noopener noreferrer">
-                Open in browser <span aria-hidden="true">↗</span>
+              <a className="planner-shop-book-link" href={getShopBookUrl(book)} target="_blank" rel="noopener noreferrer" title="Opens the PAZ Shop in a new browser tab">
+                {getShopBookActionLabel(book)} <span aria-hidden="true">↗</span>
               </a>
             </div>
           </article>

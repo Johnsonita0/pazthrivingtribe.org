@@ -1,9 +1,8 @@
-const CACHE_NAME = 'paz-planner-v5';
+const CACHE_NAME = 'paz-planner-v6';
 const APP_SHELL = [
   '/planner/',
   '/index.html',
   '/planner/manifest.webmanifest',
-  '/planner/icon.svg',
   '/planner/icon-192.png',
   '/planner/icon-512.png'
 ];
