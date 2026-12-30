@@ -582,8 +582,8 @@ function PlannerAdminPanel({ session, onCountChange }) {
       </div>
       {usersError && <p className="planner-admin-error" role="alert">{usersError}</p>}
       <div className="planner-admin-summary" aria-live="polite">
-        <div><strong>{usersLoading ? "…" : users.length}</strong><span>Registered accounts</span></div>
-        <div><strong>{usersLoading ? "…" : users.filter((user) => user.lastSignInAt).length}</strong><span>Accounts with a sign-in</span></div>
+        <div><strong>{usersLoading ? "…" : users.length}</strong><span>Planner users</span></div>
+        <div><strong>{usersLoading ? "…" : users.filter((user) => user.lastSignInAt).length}</strong><span>Planner users with a sign-in</span></div>
       </div>
       <label className="planner-admin-search">
         <span>Find a planner user</span>
@@ -595,9 +595,9 @@ function PlannerAdminPanel({ session, onCountChange }) {
         />
       </label>
       {usersLoading && users.length === 0 ? (
-        <p className="planner-admin-empty" role="status">Loading registered accounts…</p>
+        <p className="planner-admin-empty" role="status">Loading planner users…</p>
       ) : filteredUsers.length === 0 ? (
-        <p className="planner-admin-empty">{users.length ? "No accounts match that search." : "No registered accounts were found."}</p>
+        <p className="planner-admin-empty">{users.length ? "No accounts match that search." : "No planner users were found."}</p>
       ) : (
         <div className="planner-admin-users" aria-label="Registered planner accounts">
           {filteredUsers.map((user) => (
@@ -608,7 +608,8 @@ function PlannerAdminPanel({ session, onCountChange }) {
               onClick={() => openUserDetails(user)}
             >
               <span className="planner-admin-user-avatar" aria-hidden="true">
-                {String(user.displayName || user.email || "?").trim().charAt(0).toUpperCase()}
+                <span>{String(user.displayName || user.email || "?").trim().charAt(0).toUpperCase()}</span>
+                {user.avatarUrl && <img src={user.avatarUrl} alt="" onError={(event) => { event.currentTarget.hidden = true; }} />}
               </span>
               <span className="planner-admin-user-copy">
                 <strong>{user.displayName || "Planner user"}</strong>
@@ -636,10 +637,22 @@ function PlannerAdminPanel({ session, onCountChange }) {
             aria-labelledby="planner-admin-user-title"
           >
             <header className="planner-admin-modal-header">
-              <div>
-                <span>PLANNER ACCOUNT</span>
-                <h3 id="planner-admin-user-title">{userDetails?.user?.name || selectedUser.displayName || "Planner user"}</h3>
-                <p>{selectedUser.email || "No email address"}</p>
+              <div className="planner-admin-modal-identity">
+                <span className="planner-admin-modal-avatar" aria-hidden="true">
+                  <span>{String(userDetails?.user?.name || selectedUser.displayName || selectedUser.email || "?").trim().charAt(0).toUpperCase()}</span>
+                  {(userDetails?.user?.avatarUrl || selectedUser.avatarUrl) && (
+                    <img
+                      src={userDetails?.user?.avatarUrl || selectedUser.avatarUrl}
+                      alt=""
+                      onError={(event) => { event.currentTarget.hidden = true; }}
+                    />
+                  )}
+                </span>
+                <div className="planner-admin-modal-identity-copy">
+                  <span>PLANNER ACCOUNT</span>
+                  <h3 id="planner-admin-user-title">{userDetails?.user?.name || selectedUser.displayName || "Planner user"}</h3>
+                  <p>{selectedUser.email || "No email address"}</p>
+                </div>
               </div>
               <button ref={closeButtonRef} type="button" onClick={closeDetails} disabled={emailBusy}>Close</button>
             </header>

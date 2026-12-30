@@ -82,6 +82,12 @@ function isPlannerInstalled() {
 
 }
 
+function isIosDevice() {
+  if (typeof navigator === 'undefined') return false;
+  return /iPad|iPhone|iPod/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
 function rememberPlannerInstalled() {
   try {
     window.localStorage.setItem(INSTALL_MARKER_KEY, 'true');
@@ -502,9 +508,10 @@ function PlannerPage() {
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [lifeSetupSaved, setLifeSetupSaved] = useState(false);
   const [lifeSaveRequested, setLifeSaveRequested] = useState(false);
-  const [lifeSuccessVisible, setLifeSuccessVisible] = useState(false);
+  const [successStep, setSuccessStep] = useState('');
   const [yearSetupSaved, setYearSetupSaved] = useState(false);
   const [yearSaveRequested, setYearSaveRequested] = useState(false);
+  const [growthSaveRequested, setGrowthSaveRequested] = useState(false);
   const [profilePhotoBusy, setProfilePhotoBusy] = useState(false);
   const [profilePhotoError, setProfilePhotoError] = useState('');
   const [passwordDraft, setPasswordDraft] = useState({ password: '', confirmation: '' });
@@ -963,13 +970,16 @@ function PlannerPage() {
             if (planner.lifeSetupComplete) setLifeSetupSaved(true);
             setYearSetupSaved(hasActionableGoal(planner));
             if (lifeSaveRequested && planner.lifeSetupComplete) {
-              setLifeSuccessVisible(true);
+              setSuccessStep('life');
               setLifeSaveRequested(false);
             }
             if (yearSaveRequested && hasActionableGoal(planner)) {
               setYearSaveRequested(false);
-              setActiveTab('growth');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              setSuccessStep('year');
+            }
+            if (growthSaveRequested) {
+              setGrowthSaveRequested(false);
+              setSuccessStep('growth');
             }
           }
         } catch (error) {
@@ -984,12 +994,13 @@ function PlannerPage() {
               setPlanner((current) => ({ ...current, lifeSetupComplete: false }));
             }
             if (yearSaveRequested) setYearSaveRequested(false);
+            if (growthSaveRequested) setGrowthSaveRequested(false);
           }
         }
       });
-    }, lifeSaveRequested || yearSaveRequested ? 0 : 900);
+    }, lifeSaveRequested || yearSaveRequested || growthSaveRequested ? 0 : 900);
     return () => window.clearTimeout(timeout);
-  }, [planner, userId, session?.access_token, dataReady, loadedPlanKey, plannerKey, selectedYear, isOnline, retrySave, queueNotification, lifeSaveRequested, yearSaveRequested]);
+  }, [planner, userId, session?.access_token, dataReady, loadedPlanKey, plannerKey, selectedYear, isOnline, retrySave, queueNotification, lifeSaveRequested, yearSaveRequested, growthSaveRequested]);
 
   const progress = useMemo(() => measurePlannerProgress(planner), [planner]);
   const lifeComplete = progress.life.completed === progress.life.total;
@@ -1025,7 +1036,7 @@ function PlannerPage() {
   const saveMyLife = () => {
     if (!lifeComplete || !dataReady || !isOnline || lifeSaveRequested) return;
     setAuthError('');
-    setLifeSuccessVisible(false);
+    setSuccessStep('');
     setLifeSaveRequested(true);
     setPlanner((current) => ({
       ...current,
@@ -1036,20 +1047,35 @@ function PlannerPage() {
   const saveCurrentYear = () => {
     if (!canOpenCurrentYear || !hasActionableGoal(planner) || !dataReady || !isOnline || yearSaveRequested) return;
     setAuthError('');
+    setSuccessStep('');
     setYearSaveRequested(true);
+  };
+  const saveMyGrowth = () => {
+    if (!canOpenGrowth || !dataReady || !isOnline || growthSaveRequested) return;
+    setAuthError('');
+    setSuccessStep('');
+    setGrowthSaveRequested(true);
   };
   const selectAnnualPlan = (year) => {
     setYearMenuOpen(false);
     setAuthError('');
+    setSuccessStep('');
     if (year === selectedYear) return;
     setDataReady(false);
     setActiveTab('life');
     setSelectedYear(year);
   };
-  const openHistoricalPlan = (year) => {
-    setActiveTab('year');
+  const openHistoricalPlan = (year, tab = 'life') => {
+    setYearMenuOpen(false);
+    setAuthError('');
     setMoreSection('home');
-    selectAnnualPlan(year);
+    setSuccessStep('');
+    setActiveTab(tab);
+    if (year !== selectedYear) {
+      setDataReady(false);
+      setSelectedYear(year);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const openMoreSection = (section) => {
     setMoreSection(section);
@@ -1069,6 +1095,7 @@ function PlannerPage() {
   const startAnnualPlan = (event) => {
     event.preventDefault();
     setAuthError('');
+    setSuccessStep('');
     const year = Number(yearDraft);
     if (!Number.isInteger(year) || year < 1900 || year > 2100) {
       setAuthError('Choose a year between 1900 and 2100.');
@@ -1258,7 +1285,10 @@ function PlannerPage() {
       setDataReady(false);
       setLifeSetupSaved(false);
       setLifeSaveRequested(false);
-      setLifeSuccessVisible(false);
+      setSuccessStep('');
+      setYearSetupSaved(false);
+      setYearSaveRequested(false);
+      setGrowthSaveRequested(false);
       setAvailableYears([]);
       setYearHistory([]);
       setHistoryLoading(false);
@@ -1601,6 +1631,12 @@ function PlannerPage() {
         </article>
       ))}
     </section>
+    <div className="planner-life-save planner-growth-save">
+      <p>Growth takes time. Save the milestones and reflections you’ve entered so far.</p>
+      <button type="button" className="planner-primary-button" onClick={saveMyGrowth} disabled={!canOpenGrowth || !dataReady || !isOnline || growthSaveRequested}>
+        {growthSaveRequested ? 'Saving your growth…' : 'Save My Growth'}
+      </button>
+    </div>
     </>
   );
 
@@ -1882,7 +1918,7 @@ function PlannerPage() {
       <section className="planner-panel planner-history-intro">
         <p className="planner-eyebrow">YOUR JOURNEY</p>
         <h2>Every year is part of your story.</h2>
-        <p className="planner-intro">Review the achievements, themes and plans you’ve saved, with a progress rate for every year.</p>
+        <p className="planner-intro">Your saved My Life reflections and yearly plans are listed together by year. Open either section to edit its fields.</p>
       </section>
       {!isOnline ? (
         <p className="planner-history-message">Connect to the internet to load your saved annual plans.</p>
@@ -1910,17 +1946,26 @@ function PlannerPage() {
             return (
               <article className="planner-history-card" key={year}>
                 <div className="planner-history-heading">
-                  <div><p className="planner-eyebrow">ANNUAL PLAN</p><h3>{year}</h3></div>
+                  <div>
+                    <p className="planner-eyebrow">MY LIFE + YEAR PLAN</p>
+                    <h3>{year}</h3>
+                    <span className="planner-history-name">{savedPlanner.name || 'Your saved planner'}</span>
+                  </div>
                   <strong>{yearProgress.total}%<span>complete</span></strong>
                 </div>
                 <div className="planner-pulse-track"><span style={{ width: `${yearProgress.total}%` }} /></div>
+                <p className="planner-history-label">{savedPlanner.lifeSetupComplete ? 'My Life reflection saved' : 'My Life reflection ready to edit'}</p>
                 <p className="planner-history-label">Achievements from {year - 1}</p>
                 <p className="planner-history-achievements">{achievements || 'No achievements have been recorded in this plan yet.'}</p>
                 <div className="planner-history-details">
+                  <span>{savedPlanner.gender ? `Gender: ${savedPlanner.gender}` : 'Gender not set'}</span>
                   <span>{savedPlanner.theme ? `Theme: ${savedPlanner.theme}` : 'No theme set yet'}</span>
                   <span>{yearProgress.goalsActionable} goals with action steps</span>
                 </div>
-                <button type="button" className="planner-history-open" onClick={() => openHistoricalPlan(year)}>Edit {year} plan</button>
+                <div className="planner-history-actions">
+                  <button type="button" className="planner-history-open" onClick={() => openHistoricalPlan(year, 'life')}>Edit My Life</button>
+                  <button type="button" className="planner-history-open" onClick={() => openHistoricalPlan(year, 'year')}>Edit {year} plan</button>
+                </div>
               </article>
             );
           })}
@@ -1939,14 +1984,51 @@ function PlannerPage() {
   const notificationPermission = typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
   const isMoreTab = activeTab === 'more';
   const isMoreHome = isMoreTab && moreSection === 'home';
+  const isIos = isIosDevice();
+  const installHelpMessage = isIos
+    ? 'To add PAZ Planner on iPhone or iPad, open this page in Safari, tap Share, choose “Add to Home Screen”, then tap Add.'
+    : 'If no prompt appears, use the install icon in Chrome or Edge’s address bar or browser menu. On Android, choose “Install app” or “Add to Home screen”.';
   useEffect(() => {
-    if (!session || lifeSuccessVisible || activeTab !== 'life' || shopBooksPaused || shopBooks.length < 2) return undefined;
+    if (!session || successStep || activeTab !== 'life' || shopBooksPaused || shopBooks.length < 2) return undefined;
     const timer = window.setInterval(() => {
       setActiveShopBookIndex((index) => (index + 1) % shopBooks.length);
     }, 7000);
     return () => window.clearInterval(timer);
-  }, [activeShopBookIndex, activeTab, lifeSuccessVisible, session, shopBooks.length, shopBooksPaused]);
+  }, [activeShopBookIndex, activeTab, successStep, session, shopBooks.length, shopBooksPaused]);
   const firstName = String(planner.name ?? '').trim().split(/\s+/)[0] || 'there';
+  const successCopy = {
+    life: {
+      eyebrow: 'YOUR REFLECTION IS SAVED',
+      heading: `You did it, ${firstName}.`,
+      description: `Your My Life reflection for ${selectedYear} is saved. Honest reflection is a strong beginning; carry what you learned into the year ahead.`,
+      nextTitle: 'Ready for your next step?',
+      nextDescription: 'Build this year’s goals from your reflections, then connect them to your growth.',
+      button: 'Go to Current Year'
+    },
+    year: {
+      eyebrow: 'YOUR PLAN IS SAVED',
+      heading: `A meaningful year starts with intention, ${firstName}.`,
+      description: `Your ${selectedYear} goals are saved. Small, consistent actions can turn the plans you made into progress.`,
+      nextTitle: 'Keep your growth moving.',
+      nextDescription: 'Add milestones and reflections that will help you follow through on your goals.',
+      button: 'Go to My Growth'
+    },
+    growth: {
+      eyebrow: 'YOUR GROWTH IS SAVED',
+      heading: `Every step forward matters, ${firstName}.`,
+      description: 'Your growth reflections and milestones are saved. Keep returning to them as you learn, adjust, and celebrate progress.',
+      nextTitle: 'Look how far you have come.',
+      nextDescription: 'Your year-by-year journey brings your reflections, goals, and progress together.',
+      button: 'Review My Journey'
+    }
+  }[successStep];
+  const continueAfterSuccess = () => {
+    const nextTab = successStep === 'life' ? 'year' : successStep === 'year' ? 'growth' : 'more';
+    setSuccessStep('');
+    if (nextTab === 'more') setMoreSection('history');
+    setActiveTab(nextTab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const profileAvatarUrl = session?.user?.user_metadata?.avatar_url
     || session?.user?.user_metadata?.picture
     || session?.user?.user_metadata?.photo_url
@@ -1969,7 +2051,7 @@ function PlannerPage() {
           {session && <span className="planner-saved-indicator"><i />{displaySaveStatus}</span>}
           {!isInstalled && (
             <button className="planner-install-button" type="button" onClick={installApp} disabled={installing}>
-              {installing ? 'Opening…' : 'Install app'}
+              {installing ? 'Opening…' : isIos ? 'Add to Home' : 'Install app'}
             </button>
           )}
           <button
@@ -2121,26 +2203,22 @@ function PlannerPage() {
                 {authMode === 'signup' ? 'Sign in' : 'Create an account'}
               </button>
             </p>
-            {!isInstalled && <button type="button" className="planner-install-link" onClick={installApp}>＋ Install PAZ Planner</button>}
-            {installHelp && <p className="planner-install-help">If no prompt appears, use the install icon in Chrome or Edge’s address bar or browser menu. On Android, choose “Install app” or “Add to Home screen”; on iPhone or iPad, tap Share, then “Add to Home Screen”.</p>}
+            {!isInstalled && <button type="button" className="planner-install-link" onClick={installApp}>{isIos ? '＋ Add PAZ Planner' : '＋ Install PAZ Planner'}</button>}
+            {installHelp && <p className="planner-install-help" role="status">{installHelpMessage}</p>}
           </div>
         </section>
-      ) : lifeSuccessVisible ? (
+      ) : successStep ? (
         <div className="planner-dashboard planner-success-dashboard">
           <section className="planner-success-screen" aria-labelledby="planner-success-title">
             <span className="planner-success-mark" aria-hidden="true">✓</span>
-            <p className="planner-eyebrow">YOUR REFLECTION IS SAVED</p>
-            <h1 id="planner-success-title">You did it, {firstName}.</h1>
-            <p>Your My Life reflection for {selectedYear} is saved. You’ve named what matters and where you want to grow.</p>
+            <p className="planner-eyebrow">{successCopy.eyebrow}</p>
+            <h1 id="planner-success-title">{successCopy.heading}</h1>
+            <p>{successCopy.description}</p>
             <div className="planner-success-next">
-              <strong>Ready for your next step?</strong>
-              <span>Build this year’s goals from your reflections, then connect them to your growth.</span>
+              <strong>{successCopy.nextTitle}</strong>
+              <span>{successCopy.nextDescription}</span>
             </div>
-            <button type="button" className="planner-primary-button" onClick={() => {
-              setLifeSuccessVisible(false);
-              setActiveTab('year');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}>Go to Current Year</button>
+            <button type="button" className="planner-primary-button" onClick={continueAfterSuccess}>{successCopy.button}</button>
           </section>
         </div>
       ) : (
@@ -2199,7 +2277,7 @@ function PlannerPage() {
               Retry loading your planner
             </button>
           )}
-          {installHelp && <div className="planner-install-help planner-dashboard-help">If no prompt appears, use the install icon in Chrome or Edge’s address bar or browser menu. On Android, choose “Install app” or “Add to Home screen”; on iPhone or iPad, tap Share, then “Add to Home Screen”.</div>}
+          {installHelp && <div className="planner-install-help planner-dashboard-help" role="status">{installHelpMessage}</div>}
           {activeTab === 'more' && moreSection !== 'home' && (
             <button type="button" className="planner-subpage-back" onClick={() => setMoreSection('home')}>More</button>
           )}
@@ -2227,7 +2305,7 @@ function PlannerPage() {
         </div>
       )}
 
-      {session && !lifeSuccessVisible && (
+      {session && !successStep && (
         <nav className="planner-bottom-nav" aria-label="Planner sections">
           {[
             ['life', 'MY LIFE'],
@@ -2250,6 +2328,10 @@ function PlannerPage() {
       {session ? (
         <footer className="planner-footer planner-dashboard-footer">
           <span>A PAZ THRIVING TRIBE RESOURCE <i>·</i> GROW WITH GRACE</span>
+          <div className="planner-footer-coach">
+            <img src="/image/pic13.png" alt="" aria-hidden="true" />
+            <span>Coach Roseline Iraoya</span>
+          </div>
           <button type="button" onClick={() => setDialog({ type: 'privacy' })}>Privacy &amp; Data Use</button>
         </footer>
       ) : <p className="planner-footer">A PAZ THRIVING TRIBE RESOURCE <span>·</span> GROW WITH GRACE</p>}
