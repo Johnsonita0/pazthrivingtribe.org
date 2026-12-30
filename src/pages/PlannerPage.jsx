@@ -10,6 +10,7 @@ const plannerPushApiUrl = `${PLANNER_API_URL}/api/planner-push`;
 const plannerAccountWelcomeApiUrl = `${PLANNER_API_URL}/api/planner-account-welcome`;
 const plannerMemoryVerseApiUrl = `${PLANNER_API_URL}/api/planner-memory-verse`;
 const DEFAULT_PLAN_YEAR = new Date().getFullYear() + 1;
+const IDLE_SIGN_OUT_MS = 30 * 60 * 1000;
 const PENDING_ACCOUNT_WELCOME_KEY = 'paz-planner-pending-account-welcome';
 const PLANNER_SOCIAL_LINKS = [
   ['Facebook', 'https://facebook.com/pazthrivingtribe', 'fa-facebook-f'],
@@ -671,12 +672,25 @@ function PlannerPage() {
     window.addEventListener('beforeinstallprompt', captureInstallPrompt);
     window.addEventListener('appinstalled', installed);
 
+    if (window.location.pathname === '/planner') {
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `/planner/${window.location.search}${window.location.hash}`,
+      );
+    }
     const existingManifestLink = document.querySelector('link[rel="manifest"]');
     const manifestLink = existingManifestLink || document.createElement('link');
     const previousManifestHref = existingManifestLink?.getAttribute('href');
     manifestLink.rel = 'manifest';
     manifestLink.href = '/planner/manifest.webmanifest';
     if (!existingManifestLink) document.head.appendChild(manifestLink);
+    const existingAppleTouchIcon = document.querySelector('link[rel="apple-touch-icon"]');
+    const appleTouchIcon = existingAppleTouchIcon || document.createElement('link');
+    const previousAppleTouchIconHref = existingAppleTouchIcon?.getAttribute('href');
+    appleTouchIcon.rel = 'apple-touch-icon';
+    appleTouchIcon.href = '/planner/icon-192.png';
+    if (!existingAppleTouchIcon) document.head.appendChild(appleTouchIcon);
     const existingThemeColor = document.querySelector('meta[name="theme-color"]');
     const themeColor = existingThemeColor || document.createElement('meta');
     const previousThemeColor = existingThemeColor?.getAttribute('content');
@@ -699,6 +713,12 @@ function PlannerPage() {
         else manifestLink.setAttribute('href', previousManifestHref);
       } else {
         manifestLink.remove();
+      }
+      if (existingAppleTouchIcon) {
+        if (previousAppleTouchIconHref === null) appleTouchIcon.removeAttribute('href');
+        else appleTouchIcon.setAttribute('href', previousAppleTouchIconHref);
+      } else {
+        appleTouchIcon.remove();
       }
       if (existingThemeColor) {
         if (previousThemeColor === null) themeColor.removeAttribute('content');
@@ -1377,7 +1397,7 @@ function PlannerPage() {
     }
   };
 
-  const signOut = async () => {
+  const signOut = useCallback(async (reason = 'manual') => {
     setAuthError('');
     setAuthBusy(true);
     try {
@@ -1407,12 +1427,70 @@ function PlannerPage() {
       setNotifications([]);
       setMoreSection('home');
       setDialog(null);
+      if (reason === 'inactivity') {
+        setAuthMode('login');
+        setAuthNotice('For your security, you were signed out after 30 minutes of inactivity. Sign in again to continue.');
+      }
     } catch (error) {
       setAuthError(`Unable to sign out: ${error?.message || 'Please try again.'}`);
     } finally {
       setAuthBusy(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!session?.user?.id || isSupabaseStub) return undefined;
+
+    let timer;
+    let lastActivityAt = Date.now();
+    let lastPointerMoveAt = 0;
+    let signingOut = false;
+
+    const signOutWhenIdle = () => {
+      if (signingOut) return;
+      const remaining = IDLE_SIGN_OUT_MS - (Date.now() - lastActivityAt);
+      if (remaining > 0) {
+        timer = window.setTimeout(signOutWhenIdle, remaining);
+        return;
+      }
+      signingOut = true;
+      void signOut('inactivity');
+    };
+    const scheduleSignOut = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(signOutWhenIdle, Math.max(0, IDLE_SIGN_OUT_MS - (Date.now() - lastActivityAt)));
+    };
+    const recordActivity = () => {
+      lastActivityAt = Date.now();
+      scheduleSignOut();
+    };
+    const recordPointerMove = () => {
+      const now = Date.now();
+      if (now - lastPointerMoveAt < 1000) return;
+      lastPointerMoveAt = now;
+      recordActivity();
+    };
+    const handleVisibilityChange = () => {
+      if (!document.hidden) scheduleSignOut();
+    };
+    const activityEvents = ['pointerdown', 'keydown', 'touchstart', 'wheel', 'scroll', 'input'];
+
+    activityEvents.forEach((eventName) => {
+      window.addEventListener(eventName, recordActivity, { passive: true });
+    });
+    window.addEventListener('pointermove', recordPointerMove, { passive: true });
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    scheduleSignOut();
+
+    return () => {
+      window.clearTimeout(timer);
+      activityEvents.forEach((eventName) => {
+        window.removeEventListener(eventName, recordActivity);
+      });
+      window.removeEventListener('pointermove', recordPointerMove);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [session?.user?.id, signOut]);
 
   const toggleDeviceNotifications = async () => {
     if (!session?.access_token || !pushSupported) return;
@@ -2159,18 +2237,6 @@ function PlannerPage() {
 
   const renderMore = () => (
       <nav className="planner-more-list" aria-label="More planner tools">
-        <button type="button" className="planner-more-item" onClick={() => { setProfilePhotoError(''); setDialog({ type: 'profileSettings' }); }}>
-          <span className="planner-more-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.5" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></svg>
-          </span>
-          <span className="planner-more-copy"><strong>Profile</strong><small>Update your name, gender and profile photo.</small></span>
-        </button>
-        <button type="button" className="planner-more-item" onClick={() => openMoreSection('settings')}>
-          <span className="planner-more-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-4 2v4" /></svg>
-          </span>
-          <span className="planner-more-copy"><strong>Settings</strong><small>Manage reminders, password and privacy.</small></span>
-        </button>
         <button type="button" className="planner-more-item" onClick={() => openMoreSection('pulse')}>
           <span className="planner-more-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="m3 17 6-6 4 4 8-9M15 6h6v6" /></svg>
@@ -2182,6 +2248,18 @@ function PlannerPage() {
             <svg viewBox="0 0 24 24" fill="none"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5m4-1v5l3 2" /></svg>
           </span>
           <span className="planner-more-copy"><strong>Year by Year</strong><small>Saved plans, recorded achievements and progress rates for each year.</small></span>
+        </button>
+        <button type="button" className="planner-more-item" onClick={() => openMoreSection('settings')}>
+          <span className="planner-more-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-4 2v4" /></svg>
+          </span>
+          <span className="planner-more-copy"><strong>Settings</strong><small>Manage reminders, password and privacy.</small></span>
+        </button>
+        <button type="button" className="planner-more-item" onClick={() => { setProfilePhotoError(''); setDialog({ type: 'profileSettings' }); }}>
+          <span className="planner-more-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.5" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></svg>
+          </span>
+          <span className="planner-more-copy"><strong>Profile</strong><small>Update your name, gender and profile photo.</small></span>
         </button>
       </nav>
   );

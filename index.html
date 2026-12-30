@@ -3,8 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/paz-world/paz-world-logo.png" />
-    <link rel="apple-touch-icon" href="/paz-world/paz-world-logo.png" />
-    <link rel="manifest" href="/paz-world/manifest.webmanifest" />
+    <script>
+      (() => {
+        const plannerRoute = window.location.pathname === '/planner' || window.location.pathname.startsWith('/planner/');
+        if (window.location.pathname === '/planner') {
+          window.history.replaceState(window.history.state, '', `/planner/${window.location.search}${window.location.hash}`);
+        }
+        const manifest = document.createElement('link');
+        manifest.rel = 'manifest';
+        manifest.href = plannerRoute ? '/planner/manifest.webmanifest' : '/paz-world/manifest.webmanifest';
+        document.head.appendChild(manifest);
+        const appleTouchIcon = document.createElement('link');
+        appleTouchIcon.rel = 'apple-touch-icon';
+        appleTouchIcon.href = plannerRoute ? '/planner/icon-192.png' : '/paz-world/paz-world-logo.png';
+        document.head.appendChild(appleTouchIcon);
+      })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="description" content="Personal growth, coaching and mentoring for women, teens and families in Nigeria. Find caring guidance, youth development programs and practical support." />
     <meta name="robots" content="index, follow" />
