@@ -160,7 +160,7 @@ function PlannerDateInput({ label, value, onChange }) {
   const [draft, setDraft] = useState(() => ({ sourceValue: value, parts: parsePlannerDateParts(value) }));
   const parts = draft.sourceValue === value ? draft.parts : parsePlannerDateParts(value);
   const currentYear = new Date().getFullYear();
-  const years = Array.from({ length: 41 }, (_, index) => String(currentYear - 10 + index));
+  const years = Array.from({ length: 41 }, (_, index) => String(currentYear + index));
 
   if (parts.year && !years.includes(parts.year)) {
     years.push(parts.year);
