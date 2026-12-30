@@ -324,6 +324,8 @@ const EMPTY_PLANNER = {
   qualities: Array(3).fill(''),
   goals: Array.from({ length: 1 }, createPlannerGoal),
   lifeSetupComplete: false,
+  yearSetupComplete: false,
+  growthSetupComplete: false,
   firstStep: '',
   stop: Array(5).fill(''),
   start: Array(5).fill(''),
@@ -407,12 +409,14 @@ function normalizePlanner(value) {
   const source = value && typeof value === 'object' ? value : {};
   const array = (key, length, fallback) => Array.from({ length }, (_, index) => source[key]?.[index] ?? fallback[index]);
   const sourceGoals = Array.isArray(source.goals) ? source.goals : EMPTY_PLANNER.goals;
-  return {
+  const normalized = {
     ...EMPTY_PLANNER,
     ...source,
     gender: source.gender === 'woman' ? 'female' : source.gender === 'man' ? 'male' : typeof source.gender === 'string' ? source.gender : '',
     declarationAgreed: source.declarationAgreed === true,
     lifeSetupComplete: source.lifeSetupComplete === true,
+    yearSetupComplete: source.yearSetupComplete === true,
+    growthSetupComplete: source.growthSetupComplete === true,
     review: array('review', 7, EMPTY_PLANNER.review),
     ratings: array('ratings', 10, EMPTY_PLANNER.ratings),
     focusAreas: array('focusAreas', 3, EMPTY_PLANNER.focusAreas),
@@ -438,6 +442,9 @@ function normalizePlanner(value) {
     continue: array('continue', 5, EMPTY_PLANNER.continue),
     accountability: array('accountability', 4, EMPTY_PLANNER.accountability)
   };
+  if (!normalized.yearSetupComplete) normalized.yearSetupComplete = hasActionableGoal(normalized);
+  if (!normalized.growthSetupComplete) normalized.growthSetupComplete = hasSavedGrowthData(normalized);
+  return normalized;
 }
 
 function measureProgress(values) {
@@ -492,6 +499,24 @@ function hasActionableGoal(planner) {
   return planner.goals.some((goal) => String(goal.goal ?? '').trim() && String(goal.action ?? '').trim());
 }
 
+function hasSavedGrowthData(planner) {
+  const values = [
+    ...planner.growth,
+    ...planner.qualities,
+    ...planner.focusMilestones,
+    ...planner.focusMilestoneDueDates,
+    ...planner.focusMilestoneStatuses.filter((status) => status !== 'not-started'),
+    ...planner.goals.flatMap((goal) => [
+      goal.growthFocusIndex,
+      goal.growthMilestone,
+      goal.growthMilestoneDueDate,
+      goal.growthMilestoneStatus !== 'not-started' ? goal.growthMilestoneStatus : '',
+      goal.growthAchievement
+    ])
+  ];
+  return values.some((value) => String(value ?? '').trim());
+}
+
 function PlannerPage() {
   const [session, setSession] = useState(null);
   const [planner, setPlanner] = useState(EMPTY_PLANNER);
@@ -508,10 +533,16 @@ function PlannerPage() {
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [lifeSetupSaved, setLifeSetupSaved] = useState(false);
   const [editingLife, setEditingLife] = useState(false);
+  const [lifeSaveWasUpdate, setLifeSaveWasUpdate] = useState(false);
   const [lifeSaveRequested, setLifeSaveRequested] = useState(false);
   const [successStep, setSuccessStep] = useState('');
+  const [successWasUpdate, setSuccessWasUpdate] = useState(false);
   const [yearSetupSaved, setYearSetupSaved] = useState(false);
+  const [editingYear, setEditingYear] = useState(false);
+  const [yearSaveWasUpdate, setYearSaveWasUpdate] = useState(false);
   const [yearSaveRequested, setYearSaveRequested] = useState(false);
+  const [editingGrowth, setEditingGrowth] = useState(false);
+  const [growthSaveWasUpdate, setGrowthSaveWasUpdate] = useState(false);
   const [growthSaveRequested, setGrowthSaveRequested] = useState(false);
   const [profilePhotoBusy, setProfilePhotoBusy] = useState(false);
   const [profilePhotoError, setProfilePhotoError] = useState('');
@@ -902,6 +933,8 @@ function PlannerPage() {
       setSaveStatus('Loading your planner…');
       setLifeSetupSaved(false);
       setEditingLife(false);
+      setEditingYear(false);
+      setEditingGrowth(false);
       setYearSetupSaved(false);
       setLifeSetupSaved(false);
       try {
@@ -975,14 +1008,19 @@ function PlannerPage() {
               setSuccessStep('life');
               setLifeSaveRequested(false);
               setEditingLife(false);
+              setLifeSaveWasUpdate(false);
             }
             if (yearSaveRequested && hasActionableGoal(planner)) {
               setYearSaveRequested(false);
               setSuccessStep('year');
+              setEditingYear(false);
+              setYearSaveWasUpdate(false);
             }
             if (growthSaveRequested) {
               setGrowthSaveRequested(false);
               setSuccessStep('growth');
+              setEditingGrowth(false);
+              setGrowthSaveWasUpdate(false);
             }
           }
         } catch (error) {
@@ -993,17 +1031,28 @@ function PlannerPage() {
             queueNotification(`save-error-${selectedYear}`, 'Your changes could not save', 'Please retry saving your plan.', 'warning');
             if (lifeSaveRequested) {
               setLifeSaveRequested(false);
-              setLifeSetupSaved(false);
-              setPlanner((current) => ({ ...current, lifeSetupComplete: false }));
+              if (!lifeSaveWasUpdate) {
+                setLifeSetupSaved(false);
+                setPlanner((current) => ({ ...current, lifeSetupComplete: false }));
+              }
+              setLifeSaveWasUpdate(false);
             }
-            if (yearSaveRequested) setYearSaveRequested(false);
-            if (growthSaveRequested) setGrowthSaveRequested(false);
+            if (yearSaveRequested) {
+              setYearSaveRequested(false);
+              if (!yearSaveWasUpdate) setPlanner((current) => ({ ...current, yearSetupComplete: false }));
+              setYearSaveWasUpdate(false);
+            }
+            if (growthSaveRequested) {
+              setGrowthSaveRequested(false);
+              if (!growthSaveWasUpdate) setPlanner((current) => ({ ...current, growthSetupComplete: false }));
+              setGrowthSaveWasUpdate(false);
+            }
           }
         }
       });
     }, lifeSaveRequested || yearSaveRequested || growthSaveRequested ? 0 : 900);
     return () => window.clearTimeout(timeout);
-  }, [planner, userId, session?.access_token, dataReady, loadedPlanKey, plannerKey, selectedYear, isOnline, retrySave, queueNotification, lifeSaveRequested, yearSaveRequested, growthSaveRequested]);
+  }, [planner, userId, session?.access_token, dataReady, loadedPlanKey, plannerKey, selectedYear, isOnline, retrySave, queueNotification, lifeSaveRequested, lifeSaveWasUpdate, yearSaveRequested, yearSaveWasUpdate, growthSaveRequested, growthSaveWasUpdate]);
 
   const progress = useMemo(() => measurePlannerProgress(planner), [planner]);
   const lifeComplete = progress.life.completed === progress.life.total;
@@ -1038,8 +1087,12 @@ function PlannerPage() {
   };
   const saveMyLife = () => {
     if (!lifeComplete || !dataReady || !isOnline || lifeSaveRequested) return;
+    const isUpdate = lifeSetupSaved && planner.lifeSetupComplete;
     setAuthError('');
     setSuccessStep('');
+    setLifeSaveWasUpdate(isUpdate);
+    setSuccessWasUpdate(isUpdate);
+    setEditingLife(true);
     setLifeSaveRequested(true);
     setPlanner((current) => ({
       ...current,
@@ -1049,15 +1102,25 @@ function PlannerPage() {
   };
   const saveCurrentYear = () => {
     if (!canOpenCurrentYear || !hasActionableGoal(planner) || !dataReady || !isOnline || yearSaveRequested) return;
+    const isUpdate = planner.yearSetupComplete;
     setAuthError('');
     setSuccessStep('');
+    setYearSaveWasUpdate(isUpdate);
+    setSuccessWasUpdate(isUpdate);
+    setEditingYear(true);
     setYearSaveRequested(true);
+    setPlanner((current) => ({ ...current, yearSetupComplete: true }));
   };
   const saveMyGrowth = () => {
     if (!canOpenGrowth || !dataReady || !isOnline || growthSaveRequested) return;
+    const isUpdate = planner.growthSetupComplete;
     setAuthError('');
     setSuccessStep('');
+    setGrowthSaveWasUpdate(isUpdate);
+    setSuccessWasUpdate(isUpdate);
+    setEditingGrowth(true);
     setGrowthSaveRequested(true);
+    setPlanner((current) => ({ ...current, growthSetupComplete: true }));
   };
   const selectAnnualPlan = (year) => {
     setYearMenuOpen(false);
@@ -1066,6 +1129,8 @@ function PlannerPage() {
     if (year === selectedYear) return;
     setLifeSetupSaved(false);
     setEditingLife(false);
+    setEditingYear(false);
+    setEditingGrowth(false);
     setDataReady(false);
     setActiveTab('life');
     setSelectedYear(year);
@@ -1076,6 +1141,8 @@ function PlannerPage() {
     setMoreSection('home');
     setSuccessStep('');
     setEditingLife(false);
+    setEditingYear(false);
+    setEditingGrowth(false);
     setActiveTab(tab);
     if (year !== selectedYear) {
       setLifeSetupSaved(false);
@@ -1117,6 +1184,8 @@ function PlannerPage() {
     setAvailableYears((years) => [...new Set([...years, year])].sort((left, right) => right - left));
     setLifeSetupSaved(false);
     setEditingLife(false);
+    setEditingYear(false);
+    setEditingGrowth(false);
     setDataReady(false);
     setActiveTab('life');
     setSelectedYear(year);
@@ -1294,10 +1363,16 @@ function PlannerPage() {
       setDataReady(false);
       setLifeSetupSaved(false);
       setEditingLife(false);
+      setLifeSaveWasUpdate(false);
       setLifeSaveRequested(false);
       setSuccessStep('');
+      setSuccessWasUpdate(false);
       setYearSetupSaved(false);
+      setEditingYear(false);
+      setYearSaveWasUpdate(false);
       setYearSaveRequested(false);
+      setEditingGrowth(false);
+      setGrowthSaveWasUpdate(false);
       setGrowthSaveRequested(false);
       setAvailableYears([]);
       setYearHistory([]);
@@ -1514,6 +1589,8 @@ function PlannerPage() {
       </select>
     </label>
   );
+  const savedValue = (value) => String(value ?? '').trim() || '—';
+  const savedStatus = (value) => GOAL_STATUS_OPTIONS.find((option) => option.value === value)?.label || savedValue(value);
 
   const renderLife = () => {
     if (lifeSetupSaved && !editingLife && planner.lifeSetupComplete && dataReady) {
@@ -1631,15 +1708,75 @@ function PlannerPage() {
       <div className="planner-life-save">
         {!lifeComplete && <p>Complete every My Life field, including all ratings, to continue to Current Year.</p>}
         <button type="button" className="planner-primary-button" onClick={saveMyLife} disabled={!lifeComplete || !dataReady || !isOnline || lifeSaveRequested}>
-          {lifeSaveRequested ? 'Saving your reflection…' : 'Save My Life and continue'}
+          {lifeSaveRequested ? 'Saving your reflection…' : lifeSetupSaved ? 'Update My Life' : 'Save My Life and continue'}
         </button>
       </div>
       </>
     );
   };
 
-  const renderGrowth = () => (
-    <>
+  const renderGrowth = () => {
+    if (planner.growthSetupComplete && !editingGrowth && dataReady) {
+      return (
+        <div className="planner-life-summary">
+          <section className="planner-panel">
+            <div className="planner-life-summary-header">
+              <div>
+                <p className="planner-eyebrow">MY GROWTH · {selectedYear}</p>
+                <h2>Your growth plan is saved.</h2>
+                <p className="planner-intro">Review your milestones and reflections, or update them as you grow.</p>
+              </div>
+              <button type="button" className="planner-life-edit-button" onClick={() => setEditingGrowth(true)}>Edit My Growth</button>
+            </div>
+            <h3 className="planner-small-heading">Milestones for My Life focus areas</h3>
+            <div className="planner-saved-goal-list">
+              {planner.focusAreas.map((area, index) => String(area ?? '').trim() ? (
+                <article className="planner-saved-goal" key={`focus-${index}`}>
+                  <h4>{area}</h4>
+                  <dl>
+                    <div><dt>Milestone</dt><dd>{savedValue(planner.focusMilestones[index])}</dd></div>
+                    <div><dt>Estimated achievement date</dt><dd>{savedValue(planner.focusMilestoneDueDates[index])}</dd></div>
+                    <div><dt>Progress status</dt><dd>{savedStatus(planner.focusMilestoneStatuses[index])}</dd></div>
+                  </dl>
+                </article>
+              ) : null)}
+            </div>
+            <h3 className="planner-small-heading">Milestones for Current Year goals</h3>
+            <div className="planner-saved-goal-list">
+              {planner.goals.filter((goal) => String(goal.goal ?? '').trim()).map((goal, index) => (
+                <article className="planner-saved-goal" key={goal.id || `growth-goal-${index}`}>
+                  <h4>{goal.goal}</h4>
+                  <dl>
+                    <div><dt>My Life focus this goal supports</dt><dd>{goal.growthFocusIndex === '' ? '—' : savedValue(planner.focusAreas[Number(goal.growthFocusIndex)])}</dd></div>
+                    <div><dt>Growth milestone</dt><dd>{savedValue(goal.growthMilestone)}</dd></div>
+                    <div><dt>Estimated achievement date</dt><dd>{savedValue(goal.growthMilestoneDueDate)}</dd></div>
+                    <div><dt>Progress status</dt><dd>{savedStatus(goal.growthMilestoneStatus)}</dd></div>
+                    <div><dt>Achievement or effect I expect</dt><dd>{savedValue(goal.growthAchievement)}</dd></div>
+                  </dl>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          <section className="planner-panel">
+            <h3 className="planner-small-heading">Growth reflections</h3>
+            <dl className="planner-life-summary-list">
+              {GROWTH_AREAS.map((area, index) => (
+                <div key={area.title}>
+                  <dt>{formatYearText(area.prompt, selectedYear)}</dt>
+                  <dd>{index === 2
+                    ? planner.qualities.map((quality, qualityIndex) => `Quality ${qualityIndex + 1}: ${savedValue(quality)}`).join('\n')
+                    : savedValue(planner.growth[index])}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        </div>
+      );
+    }
+
+    return (
+      <>
     <section className="planner-panel planner-goal-milestones">
       <div className="planner-section-heading">
         <div><p className="planner-eyebrow">YOUR GOALS, MADE PRACTICAL</p><h2>Milestones that move you forward.</h2></div>
@@ -1701,14 +1838,76 @@ function PlannerPage() {
     <div className="planner-life-save planner-growth-save">
       <p>Growth takes time. Save the milestones and reflections you’ve entered so far.</p>
       <button type="button" className="planner-primary-button" onClick={saveMyGrowth} disabled={!canOpenGrowth || !dataReady || !isOnline || growthSaveRequested}>
-        {growthSaveRequested ? 'Saving your growth…' : 'Save My Growth'}
+      {growthSaveRequested ? 'Saving your growth…' : planner.growthSetupComplete ? 'Update My Growth' : 'Save My Growth'}
       </button>
     </div>
-    </>
-  );
+      </>
+    );
+  };
 
-  const renderYear = () => (
-    <>
+  const renderYear = () => {
+    if (planner.yearSetupComplete && !editingYear && dataReady) {
+      return (
+        <div className="planner-life-summary">
+          <section className="planner-panel">
+            <div className="planner-life-summary-header">
+              <div>
+                <p className="planner-eyebrow">CURRENT YEAR · {selectedYear}</p>
+                <h2>Your plan is saved.</h2>
+                <p className="planner-intro">Review your goals and commitments, or edit your plan whenever you need.</p>
+              </div>
+              <button type="button" className="planner-life-edit-button" onClick={() => setEditingYear(true)}>Edit Current Year</button>
+            </div>
+            {planner.theme && <div className="planner-year-theme"><span>MY THEME FOR {selectedYear}</span><strong>{planner.theme}</strong></div>}
+            <h3 className="planner-small-heading">My goals</h3>
+            <div className="planner-saved-goal-list">
+              {planner.goals.filter((goal) => String(goal.goal ?? '').trim() || String(goal.action ?? '').trim()).map((goal, index) => (
+                <article className="planner-saved-goal" key={goal.id || `goal-${index}`}>
+                  <h4>{savedValue(goal.goal)}</h4>
+                  <dl>
+                    <div><dt>Action I will take</dt><dd>{savedValue(goal.action)}</dd></div>
+                    <div><dt>Estimated achievement date</dt><dd>{savedValue(goal.goalDueDate)}</dd></div>
+                    <div><dt>Progress status</dt><dd>{savedStatus(goal.goalStatus)}</dd></div>
+                  </dl>
+                </article>
+              ))}
+            </div>
+            <dl className="planner-life-summary-list">
+              <div><dt>My first step towards achieving these goals</dt><dd>{savedValue(planner.firstStep)}</dd></div>
+            </dl>
+          </section>
+
+          <section className="planner-panel">
+            <h3 className="planner-small-heading">My commitments</h3>
+            <dl className="planner-life-summary-list">
+              {[
+                ['I will stop doing', planner.stop],
+                ['I will start doing', planner.start],
+                ['I will continue doing', planner.continue]
+              ].map(([label, values]) => (
+                <div key={label}><dt>{label}</dt><dd>{values.map((value) => String(value ?? '').trim()).filter(Boolean).join('\n') || '—'}</dd></div>
+              ))}
+            </dl>
+          </section>
+
+          <section className="planner-panel">
+            <h3 className="planner-small-heading">Accountability and declaration</h3>
+            <dl className="planner-life-summary-list">
+              {ACCOUNTABILITY_QUESTIONS.map((question, index) => (
+                <div key={question}><dt>{question}</dt><dd>{savedValue(planner.accountability[index])}</dd></div>
+              ))}
+              <div><dt>Declaration</dt><dd>{planner.declarationAgreed ? 'Affirmed' : 'Not affirmed'}</dd></div>
+              <div><dt>Signature</dt><dd>{planner.signature ? 'Signature saved' : 'Not signed'}</dd></div>
+              <div><dt>Date and time signed</dt><dd>{formatPlannerSignedAt(planner.signedDate) || '—'}</dd></div>
+              <div><dt>My word for {selectedYear}</dt><dd>{savedValue(planner.word)}</dd></div>
+            </dl>
+          </section>
+        </div>
+      );
+    }
+
+    return (
+      <>
       <section className="planner-panel">
         <div className="planner-section-heading">
           <div><p className="planner-eyebrow">MAKE IT MEANINGFUL</p><h2>My goals for {selectedYear}.</h2></div>
@@ -1790,11 +1989,12 @@ function PlannerPage() {
       <div className="planner-year-save">
         {!hasActionableGoal(planner) && <p>Add at least one current-year goal and its action step before moving to My Growth.</p>}
         <button type="button" className="planner-primary-button" onClick={saveCurrentYear} disabled={!canOpenCurrentYear || !hasActionableGoal(planner) || !dataReady || !isOnline || yearSaveRequested}>
-          {yearSaveRequested ? 'Saving your current-year plan…' : 'Save Current Year and continue to My Growth'}
+          {yearSaveRequested ? 'Saving your current-year plan…' : planner.yearSetupComplete ? 'Update Current Year and continue to My Growth' : 'Save Current Year and continue to My Growth'}
         </button>
       </div>
-    </>
-  );
+      </>
+    );
+  };
 
   const renderShopBookBoard = () => {
     const currentIndex = shopBooks.length ? activeShopBookIndex % shopBooks.length : 0;
@@ -2067,25 +2267,31 @@ function PlannerPage() {
   const firstName = String(planner.name ?? '').trim().split(/\s+/)[0] || 'there';
   const successCopy = {
     life: {
-      eyebrow: 'YOUR REFLECTION IS SAVED',
+      eyebrow: successWasUpdate ? 'YOUR REFLECTION IS UPDATED' : 'YOUR REFLECTION IS SAVED',
       heading: `You did it, ${firstName}.`,
-      description: `Your My Life reflection for ${selectedYear} is saved. Honest reflection is a strong beginning; carry what you learned into the year ahead.`,
+      description: successWasUpdate
+        ? `Your My Life reflection for ${selectedYear} has been updated. Honest reflection is a strong beginning; carry what you learned into the year ahead.`
+        : `Your My Life reflection for ${selectedYear} is saved. Honest reflection is a strong beginning; carry what you learned into the year ahead.`,
       nextTitle: 'Ready for your next step?',
       nextDescription: 'Build this year’s goals from your reflections, then connect them to your growth.',
       button: 'Go to Current Year'
     },
     year: {
-      eyebrow: 'YOUR PLAN IS SAVED',
+      eyebrow: successWasUpdate ? 'YOUR PLAN IS UPDATED' : 'YOUR PLAN IS SAVED',
       heading: `A meaningful year starts with intention, ${firstName}.`,
-      description: `Your ${selectedYear} goals are saved. Small, consistent actions can turn the plans you made into progress.`,
+      description: successWasUpdate
+        ? `Your ${selectedYear} goals have been updated. Small, consistent actions can turn the plans you made into progress.`
+        : `Your ${selectedYear} goals are saved. Small, consistent actions can turn the plans you made into progress.`,
       nextTitle: 'Keep your growth moving.',
       nextDescription: 'Add milestones and reflections that will help you follow through on your goals.',
       button: 'Go to My Growth'
     },
     growth: {
-      eyebrow: 'YOUR GROWTH IS SAVED',
+      eyebrow: successWasUpdate ? 'YOUR GROWTH IS UPDATED' : 'YOUR GROWTH IS SAVED',
       heading: `Every step forward matters, ${firstName}.`,
-      description: 'Your growth reflections and milestones are saved. Keep returning to them as you learn, adjust, and celebrate progress.',
+      description: successWasUpdate
+        ? 'Your growth reflections and milestones have been updated. Keep returning to them as you learn, adjust, and celebrate progress.'
+        : 'Your growth reflections and milestones are saved. Keep returning to them as you learn, adjust, and celebrate progress.',
       nextTitle: 'Look how far you have come.',
       nextDescription: 'Your year-by-year journey brings your reflections, goals, and progress together.',
       button: 'Review My Journey'
