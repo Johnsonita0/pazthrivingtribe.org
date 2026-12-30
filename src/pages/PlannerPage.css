@@ -32,7 +32,7 @@
 .planner-app input:focus-visible,
 .planner-app textarea:focus-visible,
 .planner-app select:focus-visible { outline: 3px solid rgba(245,181,46,.55); outline-offset: 2px; }
-.planner-app .planner-topbar { position: relative; z-index: 30; height: 66px; padding: 0 max(5.5vw, 24px); display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(20,63,50,.08); background: #fff; }
+.planner-app .planner-topbar { position: sticky; top: 0; z-index: 30; height: 66px; padding: 0 max(5.5vw, 24px); display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(20,63,50,.08); background: #fff; }
 .planner-brand { display: flex; align-items: center; gap: 9px; text-decoration: none; color: var(--planner-green-dark); font-size: 11px; font-weight: 800; letter-spacing: .12em; }
 .planner-brand-logo,.planner-mobile-mark { display: block; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; background: #fff; }
 .planner-brand-light { font-weight: 500; color: #849087; }
