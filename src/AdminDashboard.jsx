@@ -7,6 +7,7 @@ import DateTimePicker from "./components/DateTimePicker";
 import ProductDescriptionAssist from "./components/ProductDescriptionAssist";
 import { toDateTimeLocalValue, toIsoDateTime } from "./utils/productAvailability";
 import "./components/masterclass-admin.css";
+import "./components/planner-admin.css";
 
 const formatName = (value) =>
   typeof value === "string"
@@ -413,6 +414,337 @@ function MasterclassAdminPanel({ registrants, loading, error, onRefresh, onDelet
   );
 }
 
+function PlannerAdminPanel({ session, onCountChange }) {
+  const [users, setUsers] = useState([]);
+  const [usersLoading, setUsersLoading] = useState(true);
+  const [usersError, setUsersError] = useState("");
+  const [search, setSearch] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [selectedUser, setSelectedUser] = useState(null);
+  const [userDetails, setUserDetails] = useState(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState("");
+  const [emailComposerOpen, setEmailComposerOpen] = useState(false);
+  const [emailSubject, setEmailSubject] = useState("");
+  const [emailMessage, setEmailMessage] = useState("");
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [emailError, setEmailError] = useState("");
+  const [emailSuccess, setEmailSuccess] = useState("");
+  const dialogRef = useRef(null);
+  const closeButtonRef = useRef(null);
+  const detailRequestRef = useRef(0);
+  const token = session?.access_token || session?.accessToken || "";
+  const filteredUsers = users.filter((user) => {
+    const query = search.trim().toLowerCase();
+    return !query
+      || String(user.displayName || "").toLowerCase().includes(query)
+      || String(user.email || "").toLowerCase().includes(query);
+  });
+
+  useEffect(() => {
+    let active = true;
+    const loadUsers = async () => {
+      setUsersLoading(true);
+      setUsersError("");
+      if (!token) {
+        setUsersError("Your admin session has expired. Sign in again to view planner accounts.");
+        setUsersLoading(false);
+        return;
+      }
+      try {
+        const response = await fetch("/api/admin-planner", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || "Could not load planner accounts.");
+        const nextUsers = Array.isArray(result.users) ? result.users : [];
+        if (active) {
+          setUsers(nextUsers);
+          onCountChange?.(nextUsers.length);
+        }
+      } catch (error) {
+        if (active) setUsersError(error?.message || "Could not load planner accounts.");
+      } finally {
+        if (active) setUsersLoading(false);
+      }
+    };
+    loadUsers();
+    return () => { active = false; };
+  }, [onCountChange, refreshKey, token]);
+
+  useEffect(() => {
+    if (!selectedUser) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeButtonRef.current?.focus();
+    const handleKeyDown = (event) => {
+      if (event.key !== "Escape" || emailBusy) return;
+      if (emailComposerOpen) {
+        setEmailComposerOpen(false);
+        setEmailError("");
+        setEmailSuccess("");
+      } else {
+        setSelectedUser(null);
+        setUserDetails(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [emailBusy, emailComposerOpen, selectedUser]);
+
+  const closeDetails = () => {
+    if (emailBusy) return;
+    detailRequestRef.current += 1;
+    setSelectedUser(null);
+    setUserDetails(null);
+    setDetailsError("");
+    setEmailComposerOpen(false);
+  };
+
+  const openUserDetails = async (user) => {
+    const requestId = ++detailRequestRef.current;
+    setSelectedUser(user);
+    setUserDetails(null);
+    setDetailsError("");
+    setEmailComposerOpen(false);
+    setEmailSubject("");
+    setEmailMessage("");
+    setEmailError("");
+    setEmailSuccess("");
+    if (!token) {
+      setDetailsError("Your admin session has expired. Sign in again to view account details.");
+      return;
+    }
+    setDetailsLoading(true);
+    try {
+      const response = await fetch(`/api/admin-planner?userId=${encodeURIComponent(user.userId)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Could not load this planner account.");
+      if (requestId === detailRequestRef.current) setUserDetails(result);
+    } catch (error) {
+      if (requestId === detailRequestRef.current) {
+        setDetailsError(error?.message || "Could not load this planner account.");
+      }
+    } finally {
+      if (requestId === detailRequestRef.current) setDetailsLoading(false);
+    }
+  };
+
+  const sendPrivateEmail = async (event) => {
+    event.preventDefault();
+    if (!selectedUser || emailBusy) return;
+    if (!token) {
+      setEmailError("Your admin session has expired. Sign in again before sending.");
+      return;
+    }
+    setEmailBusy(true);
+    setEmailError("");
+    setEmailSuccess("");
+    try {
+      const response = await fetch("/api/admin-planner-email", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          userId: selectedUser.userId,
+          subject: emailSubject,
+          message: emailMessage,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || "Could not send this email.");
+      setEmailSuccess(`Email sent to ${selectedUser.email}.`);
+    } catch (error) {
+      setEmailError(error?.message || "Could not send this email.");
+    } finally {
+      setEmailBusy(false);
+    }
+  };
+
+  return (
+    <section className="planner-admin-panel" aria-labelledby="planner-admin-title">
+      <div className="planner-admin-heading">
+        <div>
+          <span>PERSONAL PLANNER</span>
+          <h2 id="planner-admin-title">Planner monitor</h2>
+          <p>Review registered accounts and progress summaries, then send a private branded email.</p>
+        </div>
+        <button type="button" onClick={() => setRefreshKey((current) => current + 1)} disabled={usersLoading}>
+          {usersLoading ? "Loading…" : "Refresh accounts"}
+        </button>
+      </div>
+      {usersError && <p className="planner-admin-error" role="alert">{usersError}</p>}
+      <div className="planner-admin-summary" aria-live="polite">
+        <div><strong>{usersLoading ? "…" : users.length}</strong><span>Registered accounts</span></div>
+        <div><strong>{usersLoading ? "…" : users.filter((user) => user.lastSignInAt).length}</strong><span>Accounts with a sign-in</span></div>
+      </div>
+      <label className="planner-admin-search">
+        <span>Find a planner user</span>
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder="Search by name or email"
+        />
+      </label>
+      {usersLoading && users.length === 0 ? (
+        <p className="planner-admin-empty" role="status">Loading registered accounts…</p>
+      ) : filteredUsers.length === 0 ? (
+        <p className="planner-admin-empty">{users.length ? "No accounts match that search." : "No registered accounts were found."}</p>
+      ) : (
+        <div className="planner-admin-users" aria-label="Registered planner accounts">
+          {filteredUsers.map((user) => (
+            <button
+              type="button"
+              className="planner-admin-user"
+              key={user.userId}
+              onClick={() => openUserDetails(user)}
+            >
+              <span className="planner-admin-user-avatar" aria-hidden="true">
+                {String(user.displayName || user.email || "?").trim().charAt(0).toUpperCase()}
+              </span>
+              <span className="planner-admin-user-copy">
+                <strong>{user.displayName || "Planner user"}</strong>
+                <small>{user.email || "No email address"}</small>
+                <small>Joined {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : "date unavailable"}</small>
+              </span>
+              <span className="planner-admin-user-action">View details</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {selectedUser && (
+        <div
+          className="planner-admin-modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) closeDetails();
+          }}
+        >
+          <section
+            ref={dialogRef}
+            className="planner-admin-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="planner-admin-user-title"
+          >
+            <header className="planner-admin-modal-header">
+              <div>
+                <span>PLANNER ACCOUNT</span>
+                <h3 id="planner-admin-user-title">{userDetails?.user?.name || selectedUser.displayName || "Planner user"}</h3>
+                <p>{selectedUser.email || "No email address"}</p>
+              </div>
+              <button ref={closeButtonRef} type="button" onClick={closeDetails} disabled={emailBusy}>Close</button>
+            </header>
+            <div className="planner-admin-modal-body">
+              {detailsLoading && <p className="planner-admin-empty" role="status">Loading account progress…</p>}
+              {detailsError && <p className="planner-admin-error" role="alert">{detailsError}</p>}
+              {userDetails?.user && (
+                <>
+                  <p className="planner-admin-privacy-note">
+                    This admin view contains profile details and progress only. Private reflections, goal text, and signatures are not shown.
+                  </p>
+                  <div className="planner-admin-profile-grid">
+                    <div><span>Email</span><strong>{userDetails.user.email || "Not available"}</strong></div>
+                    <div><span>Gender</span><strong>{userDetails.user.gender || "Not set"}</strong></div>
+                    <div><span>Joined</span><strong>{userDetails.user.createdAt ? new Date(userDetails.user.createdAt).toLocaleString() : "Not available"}</strong></div>
+                    <div><span>Last sign-in</span><strong>{userDetails.user.lastSignInAt ? new Date(userDetails.user.lastSignInAt).toLocaleString() : "No sign-in recorded"}</strong></div>
+                  </div>
+                  <div className="planner-admin-years">
+                    <h4>Saved annual plans</h4>
+                    {!userDetails.plans?.length ? (
+                      <p className="planner-admin-empty">No annual plans have been saved yet.</p>
+                    ) : userDetails.plans.map((plan) => (
+                      <article className="planner-admin-year-card" key={plan.year}>
+                        <div className="planner-admin-year-heading">
+                          <div><strong>{plan.year}</strong><span>{plan.theme ? `Theme: ${plan.theme}` : "No theme saved"}</span></div>
+                          <b>{plan.progress?.total?.percent ?? 0}% overall</b>
+                        </div>
+                        {[
+                          ["life", "My Life"],
+                          ["year", "Current Year"],
+                          ["growth", "My Growth"],
+                        ].map(([key, label]) => {
+                          const progress = plan.progress?.[key] || { percent: 0, completed: 0, total: 0 };
+                          return (
+                            <div className="planner-admin-progress" key={key}>
+                              <span>{label}</span>
+                              <div className="planner-admin-progress-track"><i style={{ width: `${progress.percent}%` }} /></div>
+                              <b>{progress.percent}%</b>
+                            </div>
+                          );
+                        })}
+                        <small>{plan.progress?.goalsActionable || 0} actionable goals of {plan.progress?.goalsNamed || 0} started</small>
+                      </article>
+                    ))}
+                  </div>
+                  <div className="planner-admin-email-section">
+                    {!emailComposerOpen ? (
+                      <button
+                        type="button"
+                        className="planner-admin-email-open"
+                        onClick={() => {
+                          setEmailComposerOpen(true);
+                          setEmailSubject("");
+                          setEmailMessage("");
+                          setEmailError("");
+                          setEmailSuccess("");
+                        }}
+                        disabled={!userDetails.user.email}
+                      >
+                        Send private email
+                      </button>
+                    ) : (
+                      <form className="planner-admin-email-form" onSubmit={sendPrivateEmail}>
+                        <h4>Private email</h4>
+                        <label>
+                          <span>Subject</span>
+                          <input
+                            type="text"
+                            value={emailSubject}
+                            onChange={(event) => setEmailSubject(event.target.value)}
+                            maxLength={160}
+                            required
+                          />
+                        </label>
+                        <label>
+                          <span>Message</span>
+                          <textarea
+                            value={emailMessage}
+                            onChange={(event) => setEmailMessage(event.target.value)}
+                            maxLength={8000}
+                            rows={7}
+                            required
+                          />
+                        </label>
+                        {emailError && <p className="planner-admin-error" role="alert">{emailError}</p>}
+                        {emailSuccess && <p className="planner-admin-success" role="status">{emailSuccess}</p>}
+                        <div className="planner-admin-email-actions">
+                          <button type="button" onClick={() => setEmailComposerOpen(false)} disabled={emailBusy}>Cancel</button>
+                          <button type="submit" disabled={emailBusy || !emailSubject.trim() || !emailMessage.trim()}>
+                            {emailBusy ? "Sending…" : "Send email"}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+    </section>
+  );
+}
+
 export default function AdminDashboard(props) {
   const location = useLocation();
   const emailInputRef = useRef(null);
@@ -527,6 +859,7 @@ export default function AdminDashboard(props) {
   const [coverFileDragActive, setCoverFileDragActive] = useState(false);
 
   const [activeDashboardView, setActiveDashboardView] = useState("visitors");
+  const [plannerUserCount, setPlannerUserCount] = useState(null);
   const [masterclassRegistrants, setMasterclassRegistrants] = useState([]);
   const [masterclassRegistrantsError, setMasterclassRegistrantsError] = useState("");
   const [masterclassRegistrantsRefreshKey, setMasterclassRegistrantsRefreshKey] = useState(0);
@@ -2960,6 +3293,12 @@ export default function AdminDashboard(props) {
       label: "Users",
       color: "#0f766e",
       value: customerCount ?? "?",
+    },
+    {
+      id: "planner",
+      label: "Planner Monitor",
+      color: "#0b4b3a",
+      value: plannerUserCount ?? "—",
     },
     {
       id: "vendors",
@@ -7763,6 +8102,8 @@ export default function AdminDashboard(props) {
                 onRefresh={() => setMasterclassRegistrantsRefreshKey((key) => key + 1)}
                 onDelete={(id) => setMasterclassRegistrants((current) => current.filter((registrant) => registrant.id !== id))}
               />
+            ) : activeDashboardView === "planner" ? (
+              <PlannerAdminPanel session={session} onCountChange={setPlannerUserCount} />
             ) : (
               <>
                 <h2

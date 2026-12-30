@@ -125,6 +125,8 @@
 .planner-field { display: grid; gap: 6px; min-width: 0; }
 .planner-field > span { color: #53635a; font-size: 11px; font-weight: 600; }
 .planner-field input,.planner-field textarea,.planner-field select { display: block; width: 100%; min-width: 0; border: 1px solid #dce7df; border-radius: 9px; padding: 11px 12px; background: #fbfdfb; color: var(--planner-ink); font-size: 13px; line-height: 1.5; transition: border-color .16s, box-shadow .16s; }
+.planner-date-picker { display: grid; grid-template-columns: minmax(0,.82fr) minmax(0,1.35fr) minmax(0,1fr); gap: 6px; }
+.planner-date-picker select { min-width: 0; padding: 10px 8px; font-size: 12px; }
 .planner-field textarea { min-height: 88px; resize: vertical; }
 .planner-field input::placeholder,.planner-field textarea::placeholder { color: #b0b9b1; }
 .planner-field input:focus,.planner-field textarea:focus,.planner-field select:focus { border-color: var(--planner-leaf); box-shadow: 0 0 0 3px rgba(120,163,66,.12); outline: none; }
@@ -145,7 +147,6 @@
 .planner-success-screen .planner-eyebrow { margin-bottom: 8px; color: var(--planner-green); }
 .planner-success-screen h1 { margin: 0; color: var(--planner-green-dark); font: 800 clamp(30px, 6vw, 44px)/1.15 'DM Sans', sans-serif; letter-spacing: -.04em; }
 .planner-success-screen > p:not(.planner-eyebrow) { max-width: 440px; margin: 14px 0 0; color: var(--planner-muted); font-size: 13px; line-height: 1.7; }
-.planner-success-screen .planner-success-pronouns { color: var(--planner-green); font-weight: 700; }
 .planner-success-next { display: grid; gap: 5px; max-width: 440px; margin-top: 22px; padding: 15px 18px; border-radius: 10px; background: #f2f7f3; color: var(--planner-ink); font-size: 12px; }
 .planner-success-next strong { color: var(--planner-green-dark); }
 .planner-success-next span { color: var(--planner-muted); line-height: 1.55; }
@@ -312,7 +313,22 @@
 .planner-review-note span { color: #77937a; font-size: 15px; }
 .planner-declaration { background: #f2f5ee; border-color: #e6ebe2; }
 .planner-declaration blockquote { max-width: 740px; margin: 18px 0; color: #54645a; font: 500 14px/1.8 'DM Sans', sans-serif; }
+.planner-declaration-check { display: flex; align-items: flex-start; gap: 11px; margin: 18px 0 8px; padding: 13px 15px; border: 1px solid #dce8df; border-radius: 10px; background: #fff; color: var(--planner-ink); }
+.planner-declaration-check input { flex: 0 0 18px; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--planner-green); }
+.planner-declaration-check span { font-size: 11px; font-weight: 600; line-height: 1.6; }
 .planner-declaration .planner-field-grid { margin-top: 23px; }
+.planner-signature-field { margin-top: 21px; }
+.planner-signature-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 7px; color: #53635a; font-size: 11px; font-weight: 700; }
+.planner-signature-clear { padding: 5px 10px; border: 1px solid #dce8df; border-radius: 999px; background: #fff; color: var(--planner-green-dark); font-size: 10px; font-weight: 700; }
+.planner-signature-clear:disabled { cursor: not-allowed; opacity: .45; }
+.planner-signature-pad { position: relative; overflow: hidden; border: 1px dashed #9ab29f; border-radius: 10px; background: #fff; }
+.planner-signature-pad canvas { display: block; width: 100%; height: auto; aspect-ratio: 4 / 1; touch-action: none; cursor: crosshair; }
+.planner-signature-pad > span { position: absolute; inset: 0; display: grid; place-items: center; color: #a0ada3; font: italic 13px 'DM Sans',sans-serif; pointer-events: none; }
+.planner-signature-hint,.planner-legacy-signature { margin: 7px 0 0; color: #718077; font-size: 10px; line-height: 1.5; }
+.planner-legacy-signature { color: var(--planner-green-dark); font-weight: 600; overflow-wrap: anywhere; }
+.planner-signed-at { display: grid; align-content: center; gap: 4px; min-width: 0; padding: 11px 12px; border: 1px solid #dce8df; border-radius: 9px; background: #fff; }
+.planner-signed-at strong { color: #53635a; font-size: 10px; }
+.planner-signed-at span { color: var(--planner-green-dark); font-size: 12px; overflow-wrap: anywhere; }
 .planner-last-reminder { margin: 22px 0 0; color: #7d8a7d; font-size: 11px; font-style: italic; }
 .planner-offline-footnote { margin: 22px 0; color: #99a299; text-align: center; font-size: 10px; }
 
@@ -440,6 +456,8 @@
   .planner-rating-options button { width: 32px; height: 32px; }
   .planner-goal-row { grid-template-columns: minmax(0,1fr); gap: 8px; }
   .planner-goal-deadline-grid { grid-template-columns: 1fr; gap: 9px; }
+  .planner-date-picker { gap: 5px; }
+  .planner-date-picker select { padding: 10px 6px; font-size: 11px; }
   .planner-remove-goal { justify-self: start; padding: 3px 0; }
   .planner-goal-list { gap: 10px; }
   .planner-commitment-list { grid-template-columns: 1fr; gap: 9px; }

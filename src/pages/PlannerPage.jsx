@@ -7,8 +7,10 @@ import './PlannerPage.css';
 const PLANNER_API_URL = (import.meta.env.VITE_PLANNER_API_URL || '').replace(/\/$/, '');
 const plannerApiUrl = `${PLANNER_API_URL}/api/planner-data`;
 const plannerPushApiUrl = `${PLANNER_API_URL}/api/planner-push`;
+const plannerAccountWelcomeApiUrl = `${PLANNER_API_URL}/api/planner-account-welcome`;
 const DEFAULT_PLAN_YEAR = new Date().getFullYear() + 1;
 const INSTALL_MARKER_KEY = 'paz-planner-installed';
+const PENDING_ACCOUNT_WELCOME_KEY = 'paz-planner-pending-account-welcome';
 
 const isPublicShopBook = (product) => {
   const status = String(product.status || '').toLowerCase();
@@ -27,6 +29,46 @@ const getShopBookUrl = (book) => {
 };
 
 const getShopBookActionLabel = (book) => (book.is_free ?? book.isFree) === true ? 'Read now' : 'Order now';
+
+function savePendingAccountWelcome(details) {
+  try {
+    window.sessionStorage.setItem(PENDING_ACCOUNT_WELCOME_KEY, JSON.stringify(details));
+  } catch (error) {
+    console.warn('Planner welcome email retry state could not be saved.', error);
+  }
+}
+
+function getPendingAccountWelcome() {
+  try {
+    const value = window.sessionStorage.getItem(PENDING_ACCOUNT_WELCOME_KEY);
+    return value ? JSON.parse(value) : null;
+  } catch (error) {
+    console.warn('Planner welcome email retry state could not be read.', error);
+    return null;
+  }
+}
+
+function clearPendingAccountWelcome() {
+  try {
+    window.sessionStorage.removeItem(PENDING_ACCOUNT_WELCOME_KEY);
+  } catch (error) {
+    console.warn('Planner welcome email retry state could not be cleared.', error);
+  }
+}
+
+async function requestPlannerAccountWelcome(userId, year, accessToken) {
+  const response = await fetch(plannerAccountWelcomeApiUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`
+    },
+    body: JSON.stringify({ userId, year })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || 'Could not send the planner welcome email.');
+  return result;
+}
 
 function isPlannerInstalled() {
   if (typeof window === 'undefined') return false;
@@ -90,10 +132,180 @@ function normalizePlannerDate(value) {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : '';
 }
 
+const PLANNER_MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+
+function parsePlannerDateParts(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ''));
+  return match ? { year: match[1], month: match[2], day: match[3] } : { year: '', month: '', day: '' };
+}
+
+function PlannerDateInput({ label, value, onChange }) {
+  const [draft, setDraft] = useState(() => ({ sourceValue: value, parts: parsePlannerDateParts(value) }));
+  const parts = draft.sourceValue === value ? draft.parts : parsePlannerDateParts(value);
+  const currentYear = new Date().getFullYear();
+  const years = Array.from({ length: 41 }, (_, index) => String(currentYear - 10 + index));
+
+  if (parts.year && !years.includes(parts.year)) {
+    years.push(parts.year);
+    years.sort((left, right) => Number(left) - Number(right));
+  }
+
+  const yearForDays = Number(parts.year) || 2000;
+  const dayCount = parts.month ? new Date(yearForDays, Number(parts.month), 0).getDate() : 31;
+  const updatePart = (part, nextValue) => {
+    const next = { ...parts, [part]: nextValue };
+    if (next.month && next.day) {
+      const daysInMonth = new Date(Number(next.year) || 2000, Number(next.month), 0).getDate();
+      next.day = String(Math.min(Number(next.day), daysInMonth)).padStart(2, '0');
+    }
+    setDraft({ sourceValue: value, parts: next });
+    onChange(next.year && next.month && next.day ? `${next.year}-${next.month}-${next.day}` : '');
+  };
+
+  return (
+    <div className="planner-field planner-date-field">
+      <span>{label}</span>
+      <div className="planner-date-picker" role="group" aria-label={label}>
+        <select aria-label={`${label}: day`} value={parts.day} onChange={(event) => updatePart('day', event.target.value)}>
+          <option value="">Day</option>
+          {Array.from({ length: dayCount }, (_, index) => {
+            const day = String(index + 1).padStart(2, '0');
+            return <option key={day} value={day}>{day}</option>;
+          })}
+        </select>
+        <select aria-label={`${label}: month`} value={parts.month} onChange={(event) => updatePart('month', event.target.value)}>
+          <option value="">Month</option>
+          {PLANNER_MONTHS.map((month, index) => {
+            const monthValue = String(index + 1).padStart(2, '0');
+            return <option key={monthValue} value={monthValue}>{month}</option>;
+          })}
+        </select>
+        <select aria-label={`${label}: year`} value={parts.year} onChange={(event) => updatePart('year', event.target.value)}>
+          <option value="">Year</option>
+          {years.map((year) => <option key={year} value={year}>{year}</option>)}
+        </select>
+      </div>
+    </div>
+  );
+}
+
+function PlannerSignaturePad({ value, onChange }) {
+  const canvasRef = useRef(null);
+  const drawingRef = useRef(false);
+  const hasImageSignature = typeof value === 'string' && value.startsWith('data:image/');
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext('2d');
+    if (!canvas || !context) return undefined;
+
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    if (!hasImageSignature) return undefined;
+
+    let active = true;
+    const image = new Image();
+    image.onload = () => {
+      if (active) context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    };
+    image.onerror = () => console.error('Saved planner signature could not be restored.');
+    image.src = value;
+    return () => {
+      active = false;
+      image.onload = null;
+      image.onerror = null;
+    };
+  }, [hasImageSignature, value]);
+
+  const getPoint = (event) => {
+    const canvas = canvasRef.current;
+    const bounds = canvas?.getBoundingClientRect();
+    if (!canvas || !bounds?.width || !bounds.height) return null;
+    return {
+      x: (event.clientX - bounds.left) * (canvas.width / bounds.width),
+      y: (event.clientY - bounds.top) * (canvas.height / bounds.height)
+    };
+  };
+
+  const startDrawing = (event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext('2d');
+    const point = getPoint(event);
+    if (!canvas || !context || !point) return;
+    event.preventDefault();
+    canvas.setPointerCapture(event.pointerId);
+    context.beginPath();
+    context.moveTo(point.x, point.y);
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    context.lineWidth = 4;
+    context.strokeStyle = '#143f32';
+    drawingRef.current = true;
+  };
+
+  const continueDrawing = (event) => {
+    if (!drawingRef.current) return;
+    const context = canvasRef.current?.getContext('2d');
+    const point = getPoint(event);
+    if (!context || !point) return;
+    context.lineTo(point.x, point.y);
+    context.stroke();
+  };
+
+  const finishDrawing = () => {
+    const canvas = canvasRef.current;
+    if (!drawingRef.current || !canvas) return;
+    drawingRef.current = false;
+    onChange(canvas.toDataURL('image/png'));
+  };
+
+  const clearSignature = () => {
+    const canvas = canvasRef.current;
+    const context = canvas?.getContext('2d');
+    context?.clearRect(0, 0, canvas.width, canvas.height);
+    drawingRef.current = false;
+    onChange('');
+  };
+
+  return (
+    <div className="planner-signature-field">
+      <div className="planner-signature-heading">
+        <span>Your signature</span>
+        <button type="button" className="planner-signature-clear" onClick={clearSignature} disabled={!value}>Clear</button>
+      </div>
+      <div className={`planner-signature-pad${value ? ' has-signature' : ''}`}>
+        <canvas
+          ref={canvasRef}
+          width="720"
+          height="180"
+          aria-label="Draw your signature here"
+          onPointerDown={startDrawing}
+          onPointerMove={continueDrawing}
+          onPointerUp={finishDrawing}
+          onPointerCancel={finishDrawing}
+        />
+        {!value && <span aria-hidden="true">Sign here</span>}
+      </div>
+      {value && !hasImageSignature && <p className="planner-legacy-signature">Previously saved signature: {value}</p>}
+      <p className="planner-signature-hint">Use your finger or mouse. Your signature and signed date and time save automatically.</p>
+    </div>
+  );
+}
+
+function formatPlannerSignedAt(value) {
+  const signedAt = String(value || '');
+  if (!signedAt.includes('T')) return signedAt;
+  const date = new Date(signedAt);
+  if (!Number.isFinite(date.getTime())) return signedAt;
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+
 const EMPTY_PLANNER = {
   name: '',
   gender: '',
-  pronouns: '',
   theme: '',
   review: Array(7).fill(''),
   lesson: '',
@@ -104,7 +316,7 @@ const EMPTY_PLANNER = {
   focusMilestoneStatuses: Array(3).fill('not-started'),
   growth: Array(7).fill(''),
   qualities: Array(3).fill(''),
-  goals: Array.from({ length: 5 }, createPlannerGoal),
+  goals: Array.from({ length: 1 }, createPlannerGoal),
   lifeSetupComplete: false,
   firstStep: '',
   stop: Array(5).fill(''),
@@ -113,7 +325,8 @@ const EMPTY_PLANNER = {
   accountability: Array(4).fill(''),
   word: '',
   signature: '',
-  signedDate: ''
+  signedDate: '',
+  declarationAgreed: false
 };
 
 const LIFE_QUESTIONS = [
@@ -192,6 +405,7 @@ function normalizePlanner(value) {
     ...EMPTY_PLANNER,
     ...source,
     gender: source.gender === 'woman' ? 'female' : source.gender === 'man' ? 'male' : typeof source.gender === 'string' ? source.gender : '',
+    declarationAgreed: source.declarationAgreed === true,
     lifeSetupComplete: source.lifeSetupComplete === true,
     review: array('review', 7, EMPTY_PLANNER.review),
     ratings: array('ratings', 10, EMPTY_PLANNER.ratings),
@@ -231,7 +445,7 @@ function measureProgress(values) {
 
 function measurePlannerProgress(planner) {
   const life = measureProgress([
-    planner.name, planner.gender, planner.pronouns, planner.theme, ...planner.review, planner.lesson,
+    planner.name, planner.gender, planner.theme, ...planner.review, planner.lesson,
     ...planner.ratings, ...planner.focusAreas
   ]);
   const growth = measureProgress([
@@ -245,7 +459,8 @@ function measurePlannerProgress(planner) {
   const year = measureProgress([
     ...planner.goals.flatMap((goal) => [goal.goal, goal.action]),
     planner.firstStep, ...planner.stop, ...planner.start, ...planner.continue,
-    ...planner.accountability, planner.word, planner.signature, planner.signedDate
+    ...planner.accountability, planner.word, planner.signature, planner.signedDate,
+    planner.declarationAgreed ? 'confirmed' : ''
   ]);
   const sections = [life, growth, year];
   const total = sections.reduce((sum, section) => sum + section.total, 0);
@@ -518,6 +733,25 @@ function PlannerPage() {
         setSession(nextSession);
         setDataReady(false);
       }
+      const pendingWelcome = getPendingAccountWelcome();
+      const pendingMatchesUser = pendingWelcome
+        && (!pendingWelcome.userId || pendingWelcome.userId === nextSession?.user?.id);
+      const accountWelcomePending = nextSession?.user?.user_metadata?.planner_welcome_pending === true;
+      if (
+        !active
+        || !nextSession?.user?.id
+        || (!pendingMatchesUser && !accountWelcomePending)
+      ) return;
+      void requestPlannerAccountWelcome(
+        nextSession.user.id,
+        Number(pendingWelcome?.year) || DEFAULT_PLAN_YEAR,
+        nextSession.access_token
+      )
+        .then(() => clearPendingAccountWelcome())
+        .catch((error) => {
+          console.error('Planner account welcome email retry failed:', error);
+          if (active) setAuthNotice('Your account is ready, but the welcome email could not be sent yet. Please try again later.');
+        });
     });
     supabase.auth.getSession().then(({ data, error }) => {
       if (!active) return;
@@ -720,10 +954,12 @@ function PlannerPage() {
           if (!response.ok) throw new Error(result.error || `Planner service returned ${response.status}.`);
           if (sequence === saveSequence.current) {
             setAvailableYears((years) => [...new Set([...years, selectedYear])].sort((left, right) => right - left));
-            setSaveStatus(`Saved your ${selectedYear} plan`);
+            setSaveStatus(result.welcomeEmailWarning
+              ? `Saved your ${selectedYear} plan; email needs attention`
+              : `Saved your ${selectedYear} plan`);
             queueNotification(`saved-${selectedYear}`, 'Plan saved', `Your ${selectedYear} plan is up to date.`);
             setHistoryRefresh((current) => current + 1);
-            setAuthError('');
+            setAuthError(result.welcomeEmailWarning || '');
             if (planner.lifeSetupComplete) setLifeSetupSaved(true);
             setYearSetupSaved(hasActionableGoal(planner));
             if (lifeSaveRequested && planner.lifeSetupComplete) {
@@ -763,6 +999,13 @@ function PlannerPage() {
   const updatePlanner = useCallback((key, value) => {
     setPlanner((current) => ({ ...current, [key]: value }));
   }, []);
+  const savePlannerSignature = (signature) => {
+    setPlanner((current) => ({
+      ...current,
+      signature,
+      signedDate: signature ? new Date().toISOString() : ''
+    }));
+  };
   const updateArrayValue = (key, index, value) => {
     setPlanner((current) => {
       const next = [...current[key]];
@@ -878,16 +1121,37 @@ function PlannerPage() {
           password: authPassword,
           options: {
             emailRedirectTo: `${window.location.origin}/planner/`,
-            data: { full_name: authName.trim(), app_source: 'paz-personal-planner' }
+            data: {
+              full_name: authName.trim(),
+              app_source: 'paz-personal-planner',
+              planner_welcome_pending: true
+            }
           }
         });
         if (error) throw error;
+        let welcomeEmailPending = false;
+        if (data.user?.id) {
+          savePendingAccountWelcome({ userId: data.user.id, year: DEFAULT_PLAN_YEAR, provider: 'email' });
+          if (data.session?.access_token) {
+            try {
+              await requestPlannerAccountWelcome(data.user.id, DEFAULT_PLAN_YEAR, data.session.access_token);
+              clearPendingAccountWelcome();
+            } catch (welcomeError) {
+              welcomeEmailPending = true;
+              console.error('Planner account welcome email could not be sent:', welcomeError);
+            }
+          }
+        }
         if (data.session) {
           setSession(data.session);
-          setAuthNotice('Your planner account is ready.');
+          setAuthNotice(welcomeEmailPending
+            ? 'Your planner account is ready, but the welcome email could not be sent yet.'
+            : 'Your planner account is ready.');
         } else {
           setAuthMode('login');
-          setAuthNotice('Account created. Check your email to confirm your address, then sign in.');
+          setAuthNotice(welcomeEmailPending
+            ? 'Account created. Check your email to confirm your address, then sign in. We could not send the planner welcome email yet.'
+            : 'Account created. Check your email to confirm your address, then sign in. We’ll send your planner welcome email after you sign in.');
         }
       } else {
         const { data, error } = await supabase.auth.signInWithPassword({
@@ -914,6 +1178,7 @@ function PlannerPage() {
       return;
     }
     setAuthBusy(true);
+    savePendingAccountWelcome({ year: DEFAULT_PLAN_YEAR, provider: 'google' });
     try {
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -926,6 +1191,7 @@ function PlannerPage() {
       if (data?.url) window.location.assign(data.url);
       else throw new Error('Google sign-in could not be started.');
     } catch (error) {
+      clearPendingAccountWelcome();
       setAuthError(error?.message || 'Unable to start Google sign-in.');
       setAuthBusy(false);
     }
@@ -1222,13 +1488,6 @@ function PlannerPage() {
             { value: 'male', label: 'Male' },
             { value: 'female', label: 'Female' }
           ])}
-          {makeSelect('Preferred pronouns', planner.pronouns, (value) => updatePlanner('pronouns', value), [
-            { value: 'she/her', label: 'She/her' },
-            { value: 'he/him', label: 'He/him' },
-            { value: 'they/them', label: 'They/them' },
-            { value: 'use-my-name', label: 'Use my name' },
-            { value: 'prefer-not-to-say', label: 'Prefer not to say' }
-          ])}
           {makeInput(`My theme for ${selectedYear}`, planner.theme, (value) => updatePlanner('theme', value))}
         </div>
         <div className="planner-question-list">
@@ -1293,7 +1552,7 @@ function PlannerPage() {
         <div className="planner-goal-milestone" key={`focus-${index}`}>
           {makeInput(`Milestone for: ${area}`, planner.focusMilestones[index], (value) => updateArrayValue('focusMilestones', index, value), { placeholder: 'What will you work toward in this area?' })}
           <div className="planner-goal-deadline-grid">
-            {makeInput('Estimated achievement date', planner.focusMilestoneDueDates[index], (value) => updateArrayValue('focusMilestoneDueDates', index, value), { type: 'date' })}
+            <PlannerDateInput label="Estimated achievement date" value={planner.focusMilestoneDueDates[index]} onChange={(value) => updateArrayValue('focusMilestoneDueDates', index, value)} />
             {makeSelect('Progress status', planner.focusMilestoneStatuses[index], (value) => updateArrayValue('focusMilestoneStatuses', index, value), GOAL_STATUS_OPTIONS)}
           </div>
         </div>
@@ -1314,7 +1573,7 @@ function PlannerPage() {
           )}
           {makeInput(`Growth milestone for: ${goal.goal}`, goal.growthMilestone, (value) => updateGoal(index, 'growthMilestone', value), { placeholder: 'What step will move this goal forward?' })}
           <div className="planner-goal-deadline-grid">
-            {makeInput('Estimated achievement date', goal.growthMilestoneDueDate, (value) => updateGoal(index, 'growthMilestoneDueDate', value), { type: 'date' })}
+            <PlannerDateInput label="Estimated achievement date" value={goal.growthMilestoneDueDate} onChange={(value) => updateGoal(index, 'growthMilestoneDueDate', value)} />
             {makeSelect('Progress status', goal.growthMilestoneStatus, (value) => updateGoal(index, 'growthMilestoneStatus', value), GOAL_STATUS_OPTIONS)}
           </div>
           {makeInput(`Achievement or effect I expect from: ${goal.goal}`, goal.growthAchievement, (value) => updateGoal(index, 'growthAchievement', value), { placeholder: 'What result will show this goal made a difference?' })}
@@ -1366,7 +1625,7 @@ function PlannerPage() {
               {makeInput('Action I will take', goal.action, (value) => updateGoal(index, 'action', value))}
               <button type="button" className="planner-remove-goal" aria-label="Remove this goal" onClick={() => setDialog({ type: 'removeGoal', index })}>Remove</button>
               <div className="planner-goal-deadline-grid">
-                {makeInput('Estimated achievement date', goal.goalDueDate, (value) => updateGoal(index, 'goalDueDate', value), { type: 'date' })}
+                <PlannerDateInput label="Estimated achievement date" value={goal.goalDueDate} onChange={(value) => updateGoal(index, 'goalDueDate', value)} />
                 {makeSelect('Progress status', goal.goalStatus, (value) => updateGoal(index, 'goalStatus', value), GOAL_STATUS_OPTIONS)}
               </div>
             </div>
@@ -1411,10 +1670,17 @@ function PlannerPage() {
           <br /><br />
           I will not settle for merely getting older; I will work towards becoming wiser, better, stronger and more useful.
         </blockquote>
+        <label className="planner-declaration-check">
+          <input type="checkbox" checked={planner.declarationAgreed} onChange={(event) => updatePlanner('declarationAgreed', event.target.checked)} />
+          <span>I affirm this declaration and commit to working toward my goals for {selectedYear}.</span>
+        </label>
+        <PlannerSignaturePad value={planner.signature} onChange={savePlannerSignature} />
         <div className="planner-field-grid">
           {makeInput(`My word for ${selectedYear}`, planner.word, (value) => updatePlanner('word', value))}
-          {makeInput('Signed', planner.signature, (value) => updatePlanner('signature', value))}
-          {makeInput('Date signed', planner.signedDate, (value) => updatePlanner('signedDate', value), { placeholder: `e.g. 29 Dec ${selectedYear}` })}
+          <div className="planner-signed-at" role="status" aria-live="polite">
+            <strong>Date and time signed</strong>
+            <span>{formatPlannerSignedAt(planner.signedDate) || 'Added automatically when you sign.'}</span>
+          </div>
         </div>
         <p className="planner-last-reminder">Your future is influenced by the decisions, habits and actions you practise today.</p>
       </section>
@@ -1445,7 +1711,7 @@ function PlannerPage() {
               <button type="button" aria-label={shopBooksPaused ? 'Resume automatic book slides' : 'Pause automatic book slides'} onClick={() => setShopBooksPaused((paused) => !paused)}>
                 {shopBooksPaused ? 'Play' : 'Pause'}
               </button>
-              <button type="button" aria-label="Next book" onClick={() => setActiveShopBookIndex((index) => (index + 1) % shopBooks.length)}>›</button>
+              <button type="button" aria-label="Next book" onClick={() => setActiveShopBookIndex((index) => (index + 1) % shopBooks.length)}>Next</button>
             </div>
           )}
         </div>
@@ -1526,7 +1792,7 @@ function PlannerPage() {
                 <span className="planner-pulse-track"><span style={{ width: `${sectionProgress.percent}%` }} /></span>
                 <span className="planner-pulse-description">{description}</span>
                 <span className="planner-pulse-count">{sectionProgress.completed} of {sectionProgress.total} items complete</span>
-                <span className="planner-pulse-open">Open section <span aria-hidden="true">→</span></span>
+                <span className="planner-pulse-open">Open section</span>
               </button>
             ))}
           </div>
@@ -1565,14 +1831,12 @@ function PlannerPage() {
             <svg viewBox="0 0 24 24" fill="none"><path d="m3 17 6-6 4 4 8-9M15 6h6v6" /></svg>
           </span>
           <span className="planner-more-copy"><strong>Life Pulse</strong><small>Progress across My Life, My Growth and your yearly plan.</small></span>
-          <span className="planner-more-chevron" aria-hidden="true">→</span>
         </button>
         <button type="button" className="planner-more-item" onClick={() => openMoreSection('history')}>
           <span className="planner-more-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5m4-1v5l3 2" /></svg>
           </span>
           <span className="planner-more-copy"><strong>Year by Year</strong><small>Saved plans, recorded achievements and progress rates for each year.</small></span>
-          <span className="planner-more-chevron" aria-hidden="true">→</span>
         </button>
       </nav>
   );
@@ -1589,29 +1853,25 @@ function PlannerPage() {
           <span className="planner-more-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.5" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></svg>
           </span>
-          <span className="planner-more-copy"><strong>Profile</strong><small>Account details, profile photo, name and pronouns.</small></span>
-          <span className="planner-more-chevron" aria-hidden="true">→</span>
+          <span className="planner-more-copy"><strong>Profile</strong><small>Account details, profile photo, name and gender.</small></span>
         </button>
         <button type="button" className="planner-more-item" onClick={() => setDialog({ type: 'notificationSettings' })}>
           <span className="planner-more-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" /></svg>
           </span>
           <span className="planner-more-copy"><strong>Device notifications</strong><small>{pushStatus === 'enabled' ? 'Reminders are enabled on this device.' : pushStatus === 'unsupported' ? 'Not available in this browser.' : 'Choose whether this device can send you reminders.'}</small></span>
-          <span className="planner-more-chevron" aria-hidden="true">→</span>
         </button>
         <button type="button" className="planner-more-item" onClick={openPasswordDialog}>
           <span className="planner-more-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3" /></svg>
           </span>
           <span className="planner-more-copy"><strong>Password &amp; security</strong><small>Change the password for your account.</small></span>
-          <span className="planner-more-chevron" aria-hidden="true">→</span>
         </button>
         <button type="button" className="planner-more-item" onClick={() => setDialog({ type: 'privacy' })}>
           <span className="planner-more-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M12 3 20 6v5c0 5-3.4 8.2-8 10-4.6-1.8-8-5-8-10V6l8-3Z" /><path d="m9 12 2 2 4-4" /></svg>
           </span>
           <span className="planner-more-copy"><strong>Privacy &amp; data use</strong><small>Review what planner data is saved and how it is used.</small></span>
-          <span className="planner-more-chevron" aria-hidden="true">→</span>
         </button>
       </nav>
     </>
@@ -1660,7 +1920,7 @@ function PlannerPage() {
                   <span>{savedPlanner.theme ? `Theme: ${savedPlanner.theme}` : 'No theme set yet'}</span>
                   <span>{yearProgress.goalsActionable} goals with action steps</span>
                 </div>
-                <button type="button" className="planner-history-open" onClick={() => openHistoricalPlan(year)}>Preview {year} plan <span aria-hidden="true">→</span></button>
+                <button type="button" className="planner-history-open" onClick={() => openHistoricalPlan(year)}>Edit {year} plan</button>
               </article>
             );
           })}
@@ -1691,11 +1951,6 @@ function PlannerPage() {
     || session?.user?.user_metadata?.picture
     || session?.user?.user_metadata?.photo_url
     || '';
-  const pronounNotice = planner.pronouns === 'use-my-name'
-    ? "We'll use your name when addressing you."
-    : planner.pronouns === 'prefer-not-to-say'
-      ? "We won't assume or use pronouns you haven't shared."
-      : `We'll use ${planner.pronouns} pronouns when addressing you.`;
   const renderProfileAvatar = (className = 'planner-avatar') => (
     <span className={className} aria-hidden="true">
       <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.5" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></svg>
@@ -1877,7 +2132,6 @@ function PlannerPage() {
             <p className="planner-eyebrow">YOUR REFLECTION IS SAVED</p>
             <h1 id="planner-success-title">You did it, {firstName}.</h1>
             <p>Your My Life reflection for {selectedYear} is saved. You’ve named what matters and where you want to grow.</p>
-            <p className="planner-success-pronouns">{pronounNotice}</p>
             <div className="planner-success-next">
               <strong>Ready for your next step?</strong>
               <span>Build this year’s goals from your reflections, then connect them to your growth.</span>
@@ -1886,7 +2140,7 @@ function PlannerPage() {
               setLifeSuccessVisible(false);
               setActiveTab('year');
               window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}>Go to Current Year <span aria-hidden="true">→</span></button>
+            }}>Go to Current Year</button>
           </section>
         </div>
       ) : (
@@ -1934,9 +2188,10 @@ function PlannerPage() {
             <button type="button" className="planner-new-year-button" onClick={openNewPlanDialog}>＋ New year plan</button>
           </div>}
           {!isMoreTab && authError && <p className="planner-alert planner-dashboard-alert" role="alert">{authError}</p>}
+          {!isMoreTab && !authError && authNotice.includes('welcome email could not be sent yet') && <p className="planner-alert planner-dashboard-alert" role="alert">{authNotice}</p>}
           {!isMoreTab && session && dataReady && authError && (
             <button type="button" className="planner-retry-button" onClick={() => setRetrySave((current) => current + 1)}>
-                Retry saving your plan
+                {displaySaveStatus.includes('email needs attention') ? 'Retry welcome email' : 'Retry saving your plan'}
             </button>
           )}
           {!isMoreTab && session && !dataReady && isOnline && (
@@ -1946,7 +2201,7 @@ function PlannerPage() {
           )}
           {installHelp && <div className="planner-install-help planner-dashboard-help">If no prompt appears, use the install icon in Chrome or Edge’s address bar or browser menu. On Android, choose “Install app” or “Add to Home screen”; on iPhone or iPad, tap Share, then “Add to Home Screen”.</div>}
           {activeTab === 'more' && moreSection !== 'home' && (
-            <button type="button" className="planner-subpage-back" onClick={() => setMoreSection('home')}>← More</button>
+            <button type="button" className="planner-subpage-back" onClick={() => setMoreSection('home')}>More</button>
           )}
           {!isMoreHome && <div className="planner-content-heading">
             <div>
@@ -2009,7 +2264,7 @@ function PlannerPage() {
                 <p>{legalDocuments.privacy.introduction}</p>
                 <section>
                   <h3>Your planner information</h3>
-                  <p>Your name, gender, pronouns, profile photo (including a Google account photo when available), reflections, annual plans, goals, milestone dates and progress statuses are stored with your account so the planner can save and restore your work.</p>
+                  <p>Your name, gender, any saved pronoun preferences, profile photo (including a Google account photo when available), reflections, annual plans, goals, milestone dates and progress statuses are stored with your account so the planner can save and restore your work.</p>
                   <p>PAZ uses this information to provide the planner features. It is not sold. Please avoid adding details you would not want stored in an online account.</p>
                 </section>
                 <section>
@@ -2041,7 +2296,7 @@ function PlannerPage() {
                   <p><strong>Account name</strong><span>{accountName}</span></p>
                   <p><strong>Email</strong><span>{session?.user?.email || 'No email on this account'}</span></p>
                 </div>
-                <p>Your name, gender and pronouns for your plan can be reviewed or changed in My Life.</p>
+                <p>Your name and gender for your plan can be reviewed or changed in My Life.</p>
                 <div className="planner-modal-actions">
                   <button type="button" className="planner-modal-secondary" onClick={() => setDialog(null)}>Close</button>
                   <button type="button" className="planner-modal-primary" onClick={() => { setDialog(null); setActiveTab('life'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Edit My Life</button>
