@@ -10,7 +10,10 @@ export default function PlannerMemoryVerseAdmin({ session }) {
   const [loadError, setLoadError] = useState("");
   const [saveError, setSaveError] = useState("");
   const [saveSuccess, setSaveSuccess] = useState("");
+  const [lookupError, setLookupError] = useState("");
+  const [lookupSuccess, setLookupSuccess] = useState("");
   const [busy, setBusy] = useState(false);
+  const [lookupBusy, setLookupBusy] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const token = session?.access_token || session?.accessToken || "";
 
@@ -44,24 +47,77 @@ export default function PlannerMemoryVerseAdmin({ session }) {
     return () => { active = false; };
   }, [refreshKey, token]);
 
-  const draft = drafts[year] || verses[year] || {};
+  const draft = drafts[year] || verses[year] || (year === "2027" ? { reference: "Proverbs 16:3" } : {});
   const updateDraft = (field, value) => {
     setDrafts((current) => ({
       ...current,
-      [year]: { ...(current[year] || verses[year] || {}), [field]: value },
+      [year]: {
+        ...(current[year] || verses[year] || (year === "2027" ? { reference: "Proverbs 16:3" } : {})),
+        [field]: value,
+      },
     }));
     setSaveError("");
     setSaveSuccess("");
+    setLookupError("");
+    setLookupSuccess("");
+  };
+
+  const lookupPassage = async () => {
+    const reference = draft.reference?.trim();
+    if (!reference) {
+      setLookupError("Enter a Bible reference to look up.");
+      return;
+    }
+
+    setLookupBusy(true);
+    setLookupError("");
+    setLookupSuccess("");
+    setSaveError("");
+    setSaveSuccess("");
+    try {
+      const response = await fetch(
+        `https://bible-api.com/${encodeURIComponent(reference)}?translation=kjv`,
+      );
+      const passage = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(passage.error || "Could not load this passage. Check the reference and try again.");
+      if (!Array.isArray(passage.verses) || passage.verses.length === 0) {
+        throw new Error("No verses were found for this passage.");
+      }
+
+      const text = typeof passage.text === "string"
+        ? passage.text.trim()
+        : passage.verses.map((verse) => verse.text).filter(Boolean).join(" ").trim();
+      if (!text) throw new Error("The passage was found, but its text could not be loaded.");
+      if (text.length > 3000) throw new Error("This passage is too long to save. Look up a shorter passage.");
+
+      const canonicalReference = typeof passage.reference === "string" && passage.reference.trim()
+        ? passage.reference.trim()
+        : reference;
+      setDrafts((current) => ({
+        ...current,
+        [year]: {
+          ...(current[year] || verses[year] || {}),
+          reference: canonicalReference,
+          text,
+        },
+      }));
+      setLookupSuccess(`Loaded ${canonicalReference} from the King James Version. Review or edit it, then save.`);
+    } catch (error) {
+      setLookupError(error?.message || "Could not load this passage.");
+    } finally {
+      setLookupBusy(false);
+    }
   };
 
   const saveVerse = async (event) => {
     event.preventDefault();
-    if (busy || loading || loadError) return;
+    if (busy || lookupBusy || loading || loadError) return;
     const selectedYear = Number(year);
     if (!Number.isInteger(selectedYear) || selectedYear < 1900 || selectedYear > 2100) {
       setSaveError("Choose a year between 1900 and 2100.");
       return;
     }
+    const isUpdate = Boolean(verses[selectedYear]);
     setBusy(true);
     setSaveError("");
     setSaveSuccess("");
@@ -84,7 +140,7 @@ export default function PlannerMemoryVerseAdmin({ session }) {
         ...current,
         [selectedYear]: { reference: result.verse.reference, text: result.verse.text },
       }));
-      setSaveSuccess(`Memory verse saved for ${selectedYear}.`);
+      setSaveSuccess(`Memory verse ${isUpdate ? "updated" : "saved"} for ${selectedYear}.`);
     } catch (error) {
       setSaveError(error?.message || "Could not save this year's memory verse.");
     } finally {
@@ -98,7 +154,7 @@ export default function PlannerMemoryVerseAdmin({ session }) {
         <div>
           <span>ANNUAL PLANNER CONTENT</span>
           <h3 id="planner-admin-memory-verse-title">Memory verse by year</h3>
-          <p>Choose a year and set the verse planners will see on their annual plan card.</p>
+          <p>Look up any passage in the King James Version, edit it if needed, then save or update that year’s verse.</p>
         </div>
         {loadError && (
           <button type="button" onClick={() => setRefreshKey((current) => current + 1)} disabled={loading}>
@@ -120,22 +176,34 @@ export default function PlannerMemoryVerseAdmin({ session }) {
               setYear(event.target.value);
               setSaveError("");
               setSaveSuccess("");
+              setLookupError("");
+              setLookupSuccess("");
             }}
             required
-            disabled={loading || Boolean(loadError) || busy}
+            disabled={loading || Boolean(loadError) || busy || lookupBusy}
           />
         </label>
-        <label>
+        <label className="planner-admin-memory-verse-reference-field">
           <span>Bible reference</span>
-          <input
-            type="text"
-            value={draft.reference || ""}
-            onChange={(event) => updateDraft("reference", event.target.value)}
-            maxLength={160}
-            placeholder="Example: Psalm 23:1"
-            required
-            disabled={loading || Boolean(loadError) || busy}
-          />
+          <div className="planner-admin-memory-verse-reference-control">
+            <input
+              type="text"
+              value={draft.reference || ""}
+              onChange={(event) => updateDraft("reference", event.target.value)}
+              maxLength={160}
+              placeholder="Example: Proverbs 16:3"
+              required
+              disabled={loading || Boolean(loadError) || busy || lookupBusy}
+            />
+            <button
+              className="planner-admin-memory-verse-lookup-button"
+              type="button"
+              onClick={lookupPassage}
+              disabled={loading || Boolean(loadError) || busy || lookupBusy || !draft.reference?.trim()}
+            >
+              {lookupBusy ? "Looking up…" : "Find passage"}
+            </button>
+          </div>
         </label>
         <label className="planner-admin-memory-verse-text-field">
           <span>Verse text</span>
@@ -146,13 +214,15 @@ export default function PlannerMemoryVerseAdmin({ session }) {
             rows={4}
             placeholder="Enter the verse planners should reflect on this year."
             required
-            disabled={loading || Boolean(loadError) || busy}
+            disabled={loading || Boolean(loadError) || busy || lookupBusy}
           />
         </label>
+        {lookupError && <p className="planner-admin-error" role="alert">{lookupError}</p>}
+        {lookupSuccess && <p className="planner-admin-success" role="status">{lookupSuccess}</p>}
         {saveError && <p className="planner-admin-error" role="alert">{saveError}</p>}
         {saveSuccess && <p className="planner-admin-success" role="status">{saveSuccess}</p>}
-        <button type="submit" disabled={loading || Boolean(loadError) || busy || !draft.reference?.trim() || !draft.text?.trim()}>
-          {busy ? "Saving…" : `Save ${year || "year"} memory verse`}
+        <button type="submit" disabled={loading || Boolean(loadError) || busy || lookupBusy || !draft.reference?.trim() || !draft.text?.trim()}>
+          {busy ? "Saving…" : `${verses[year] ? "Update" : "Save"} ${year || "year"} memory verse`}
         </button>
       </form>
     </section>

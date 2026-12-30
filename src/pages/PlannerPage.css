@@ -45,6 +45,13 @@
 .planner-install-button,.planner-account-button { border: 0; background: none; color: var(--planner-green-dark); font-weight: 700; font-size: 11px; }
 .planner-install-button { border: 1px solid #d7e5dc; border-radius: 999px; padding: 8px 14px; background: #fff; }
 .planner-install-button:disabled { opacity: .6; }
+.planner-install-banner { width: min(1060px,calc(100% - 48px)); margin: 12px auto; padding: 13px 15px; display: flex; align-items: center; gap: 14px; border: 1px solid #cfe1d5; border-radius: 12px; background: #fff; box-shadow: 0 5px 16px rgba(20,63,50,.06); }
+.planner-install-banner-copy { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.planner-install-banner-copy strong { color: var(--planner-green-dark); font-size: 12px; }
+.planner-install-banner-copy span { color: #64756a; font-size: 11px; line-height: 1.5; }
+.planner-install-banner-action { min-height: 38px; padding: 8px 13px; border: 0; border-radius: 999px; background: var(--planner-green-dark); color: #fff; font-size: 11px; font-weight: 800; white-space: nowrap; }
+.planner-install-banner-action:disabled { cursor: wait; opacity: .65; }
+.planner-install-banner-dismiss { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: #f0f5f1; color: #53675c; font-size: 20px; line-height: 1; }
 .planner-icon-button { position: relative; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid transparent; border-radius: 50%; background: transparent; color: var(--planner-green-dark); }
 .planner-icon-button:hover,.planner-icon-button[aria-expanded="true"] { border-color: #d7e5dc; background: #f3f7f3; }
 .planner-icon-button svg { width: 21px; height: 21px; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -429,6 +436,10 @@
   .planner-topbar-actions { gap: 7px; }
   .planner-saved-indicator { display: none; }
   .planner-install-button { padding: 7px 10px; font-size: 10px; }
+  .planner-install-banner { width: calc(100% - 24px); align-items: stretch; flex-wrap: wrap; gap: 9px; margin: 10px auto; padding: 11px; }
+  .planner-install-banner-copy { flex-basis: calc(100% - 42px); }
+  .planner-install-banner-action { flex: 1; }
+  .planner-install-banner-dismiss { flex: 0 0 30px; }
   .planner-account-button { font-size: 10px; }
   .planner-icon-button { width: 34px; height: 34px; }
   .planner-icon-button svg { width: 19px; height: 19px; }

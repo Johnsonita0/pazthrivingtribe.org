@@ -10,7 +10,6 @@ const plannerPushApiUrl = `${PLANNER_API_URL}/api/planner-push`;
 const plannerAccountWelcomeApiUrl = `${PLANNER_API_URL}/api/planner-account-welcome`;
 const plannerMemoryVerseApiUrl = `${PLANNER_API_URL}/api/planner-memory-verse`;
 const DEFAULT_PLAN_YEAR = new Date().getFullYear() + 1;
-const INSTALL_MARKER_KEY = 'paz-planner-installed';
 const PENDING_ACCOUNT_WELCOME_KEY = 'paz-planner-pending-account-welcome';
 const PLANNER_SOCIAL_LINKS = [
   ['Facebook', 'https://facebook.com/pazthrivingtribe', 'fa-facebook-f'],
@@ -80,28 +79,14 @@ async function requestPlannerAccountWelcome(userId, year, accessToken) {
 
 function isPlannerInstalled() {
   if (typeof window === 'undefined') return false;
-  const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
-  try {
-    return standalone || window.localStorage.getItem(INSTALL_MARKER_KEY) === 'true';
-  } catch (error) {
-    console.warn('Planner install state could not be read.', error);
-    return standalone;
-  }
-
+  return window.matchMedia?.('(display-mode: standalone)').matches === true
+    || window.navigator.standalone === true;
 }
 
 function isIosDevice() {
   if (typeof navigator === 'undefined') return false;
   return /iPad|iPhone|iPod/i.test(navigator.userAgent)
     || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-}
-
-function rememberPlannerInstalled() {
-  try {
-    window.localStorage.setItem(INSTALL_MARKER_KEY, 'true');
-  } catch (error) {
-    console.warn('Planner install state could not be saved.', error);
-  }
 }
 
 function decodeVapidKey(value) {
@@ -586,6 +571,7 @@ function PlannerPage() {
   const [installHelp, setInstallHelp] = useState(false);
   const [installing, setInstalling] = useState(false);
   const [isInstalled, setIsInstalled] = useState(isPlannerInstalled);
+  const [showInstallNudge, setShowInstallNudge] = useState(() => !isPlannerInstalled());
   const [pushStatus, setPushStatus] = useState('checking');
   const [pushSupported, setPushSupported] = useState(false);
   const [pushPublicKey, setPushPublicKey] = useState('');
@@ -669,22 +655,21 @@ function PlannerPage() {
       event.preventDefault();
       if (isPlannerInstalled()) {
         setIsInstalled(true);
+        setShowInstallNudge(false);
         return;
       }
       setInstallPrompt(event);
       setInstallHelp(false);
+      setShowInstallNudge(true);
     };
     const installed = () => {
-      rememberPlannerInstalled();
       setIsInstalled(true);
       setInstallPrompt(null);
       setInstallHelp(false);
+      setShowInstallNudge(false);
     };
     window.addEventListener('beforeinstallprompt', captureInstallPrompt);
     window.addEventListener('appinstalled', installed);
-    if (isPlannerInstalled()) {
-      rememberPlannerInstalled();
-    }
 
     const existingManifestLink = document.querySelector('link[rel="manifest"]');
     const manifestLink = existingManifestLink || document.createElement('link');
@@ -1524,6 +1509,7 @@ function PlannerPage() {
   const installApp = async () => {
     if (!installPrompt) {
       setInstallHelp(true);
+      setShowInstallNudge(false);
       return;
     }
     setInstalling(true);
@@ -1532,11 +1518,12 @@ function PlannerPage() {
       const { outcome } = await installPrompt.userChoice;
       setInstallPrompt(null);
       if (outcome === 'accepted') {
-        rememberPlannerInstalled();
         setIsInstalled(true);
         setInstallHelp(false);
+        setShowInstallNudge(false);
       } else {
         setInstallHelp(true);
+        setShowInstallNudge(false);
       }
     } catch (error) {
       console.error('Planner installation could not be started:', error);
@@ -2172,6 +2159,18 @@ function PlannerPage() {
 
   const renderMore = () => (
       <nav className="planner-more-list" aria-label="More planner tools">
+        <button type="button" className="planner-more-item" onClick={() => { setProfilePhotoError(''); setDialog({ type: 'profileSettings' }); }}>
+          <span className="planner-more-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.5" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></svg>
+          </span>
+          <span className="planner-more-copy"><strong>Profile</strong><small>Update your name, gender and profile photo.</small></span>
+        </button>
+        <button type="button" className="planner-more-item" onClick={() => openMoreSection('settings')}>
+          <span className="planner-more-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-4 2v4" /></svg>
+          </span>
+          <span className="planner-more-copy"><strong>Settings</strong><small>Manage reminders, password and privacy.</small></span>
+        </button>
         <button type="button" className="planner-more-item" onClick={() => openMoreSection('pulse')}>
           <span className="planner-more-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="m3 17 6-6 4 4 8-9M15 6h6v6" /></svg>
@@ -2192,15 +2191,9 @@ function PlannerPage() {
       <section className="planner-panel planner-history-intro">
         <p className="planner-eyebrow">YOUR ACCOUNT</p>
         <h2>Settings that make this space yours.</h2>
-        <p className="planner-intro">Manage your profile, device reminders, password and privacy.</p>
+        <p className="planner-intro">Manage device reminders, password and privacy.</p>
       </section>
       <nav className="planner-more-list" aria-label="Account settings">
-        <button type="button" className="planner-more-item" onClick={() => { setProfilePhotoError(''); setDialog({ type: 'profileSettings' }); }}>
-          <span className="planner-more-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.5" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></svg>
-          </span>
-          <span className="planner-more-copy"><strong>Profile</strong><small>Account details, profile photo, name and gender.</small></span>
-        </button>
         <button type="button" className="planner-more-item" onClick={() => setDialog({ type: 'notificationSettings' })}>
           <span className="planner-more-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" /></svg>
@@ -2365,7 +2358,7 @@ function PlannerPage() {
         </div>
         <div className="planner-topbar-actions" ref={headerMenuRef}>
           {session && <span className="planner-saved-indicator"><i />{displaySaveStatus}</span>}
-          {!isInstalled && (
+          {!isInstalled && !showInstallNudge && (
             <button className="planner-install-button" type="button" onClick={installApp} disabled={installing}>
               {installing ? 'Opening…' : isIos ? 'Add to Home' : 'Install app'}
             </button>
@@ -2484,6 +2477,25 @@ function PlannerPage() {
           )}
         </div>
       </header>
+      {!isInstalled && showInstallNudge && (
+        <section className="planner-install-banner" aria-label="Install PAZ Planner">
+          <div className="planner-install-banner-copy">
+            <strong>Install PAZ Planner on this device</strong>
+            <span>Get quick access and an app-like experience. You can keep using the planner in your browser too.</span>
+          </div>
+          <button type="button" className="planner-install-banner-action" onClick={installApp} disabled={installing}>
+            {installing ? 'Opening…' : installPrompt ? 'Install app' : isIos ? 'Add to Home' : 'How to install'}
+          </button>
+          <button
+            type="button"
+            className="planner-install-banner-dismiss"
+            onClick={() => setShowInstallNudge(false)}
+            aria-label="Dismiss install invitation"
+          >
+            ×
+          </button>
+        </section>
+      )}
       {appRefreshError && <p className="planner-refresh-error" role="alert">{appRefreshError}</p>}
 
       {!session ? (
@@ -2525,7 +2537,7 @@ function PlannerPage() {
                 {authMode === 'signup' ? 'Sign in' : 'Create an account'}
               </button>
             </p>
-            {!isInstalled && <button type="button" className="planner-install-link" onClick={installApp}>{isIos ? '＋ Add PAZ Planner' : '＋ Install PAZ Planner'}</button>}
+            {!isInstalled && !showInstallNudge && <button type="button" className="planner-install-link" onClick={installApp}>{isIos ? '＋ Add PAZ Planner' : '＋ Install PAZ Planner'}</button>}
             {installHelp && <p className="planner-install-help" role="status">{installHelpMessage}</p>}
           </div>
         </section>

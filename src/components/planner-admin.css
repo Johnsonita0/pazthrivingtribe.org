@@ -182,9 +182,33 @@
 
 .planner-admin-memory-verse-form {
   display: grid;
-  grid-template-columns: minmax(120px, 0.35fr) minmax(180px, 0.75fr) minmax(0, 2fr);
+  grid-template-columns: minmax(120px, 0.35fr) minmax(280px, 1.05fr) minmax(0, 2fr);
   align-items: end;
   gap: 12px;
+}
+
+.planner-admin-memory-verse-reference-control {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.planner-admin-memory-verse-lookup-button {
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #b9d7c6;
+  border-radius: 9px;
+  background: #f2faf5;
+  color: #14532d;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.planner-admin-memory-verse-lookup-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .planner-admin-memory-verse-form label {
