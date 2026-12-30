@@ -308,6 +308,9 @@
 .planner-life-save { display: grid; justify-items: center; gap: 10px; margin: 22px 0 30px; }
 .planner-life-save p { margin: 0; color: var(--planner-muted); font-size: 11px; text-align: center; }
 .planner-life-save .planner-primary-button { max-width: 360px; }
+.planner-save-later-button { min-height: 42px; padding: 10px 18px; border: 1px solid #d5e3d8; border-radius: 999px; background: #fff; color: var(--planner-green-dark); font-size: 11px; font-weight: 800; }
+.planner-save-later-button:hover { background: #f5f9f5; }
+.planner-save-later-button:disabled { cursor: wait; opacity: .6; }
 .planner-life-summary-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
 .planner-life-summary-header h2 { margin: 0; color: var(--planner-green-dark); font: 800 20px/1.3 'DM Sans',sans-serif; }
 .planner-life-summary-header .planner-intro { margin: 7px 0 0; }

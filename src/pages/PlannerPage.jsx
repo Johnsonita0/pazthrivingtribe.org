@@ -544,6 +544,7 @@ function PlannerPage() {
   const [editingGrowth, setEditingGrowth] = useState(false);
   const [growthSaveWasUpdate, setGrowthSaveWasUpdate] = useState(false);
   const [growthSaveRequested, setGrowthSaveRequested] = useState(false);
+  const [draftSaveBusy, setDraftSaveBusy] = useState(false);
   const [profilePhotoBusy, setProfilePhotoBusy] = useState(false);
   const [profilePhotoError, setProfilePhotoError] = useState('');
   const [passwordDraft, setPasswordDraft] = useState({ password: '', confirmation: '' });
@@ -1107,6 +1108,8 @@ function PlannerPage() {
   const lifeComplete = progress.life.completed === progress.life.total;
   const canOpenCurrentYear = Boolean(planner.lifeSetupComplete && lifeSetupSaved && lifeComplete);
   const canOpenGrowth = Boolean(canOpenCurrentYear && yearSetupSaved && hasActionableGoal(planner));
+  const saveLaterDisabled = !dataReady || !isOnline || draftSaveBusy
+    || lifeSaveRequested || yearSaveRequested || growthSaveRequested;
 
   const updatePlanner = useCallback((key, value) => {
     setPlanner((current) => ({ ...current, [key]: value }));
@@ -1170,6 +1173,68 @@ function PlannerPage() {
     setEditingGrowth(true);
     setGrowthSaveRequested(true);
     setPlanner((current) => ({ ...current, growthSetupComplete: true }));
+  };
+  const saveAndContinueLater = async () => {
+    if (saveLaterDisabled || !session?.access_token) return;
+    const year = selectedYear;
+    const draft = planner;
+    setDraftSaveBusy(true);
+    setAuthError('');
+    setSaveStatus(`Saving your ${year} draft…`);
+
+    const saveRequest = saveQueue.current.catch(() => {}).then(async () => {
+      const response = await fetch(plannerApiUrl, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ year, planner: draft })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || `Planner service returned ${response.status}.`);
+      return result;
+    });
+    saveQueue.current = saveRequest;
+
+    try {
+      const result = await saveRequest;
+      setAvailableYears((years) => [...new Set([...years, year])].sort((left, right) => right - left));
+      setLifeSetupSaved(Boolean(draft.lifeSetupComplete));
+      setYearSetupSaved(hasActionableGoal(draft));
+      setSaveStatus(result.welcomeEmailWarning
+        ? `Saved your ${year} draft; email needs attention`
+        : `Saved your ${year} draft`);
+      queueNotification(
+        `draft-saved-${year}`,
+        'Draft saved',
+        result.welcomeEmailWarning
+          ? `Your ${year} answers are saved. ${result.welcomeEmailWarning}`
+          : `Your ${year} answers are saved. You can return anytime and continue where you left off.`,
+        result.welcomeEmailWarning ? 'warning' : 'success'
+      );
+      setHistoryRefresh((current) => current + 1);
+      setAuthError(result.welcomeEmailWarning || '');
+      if (selectedYear === year) {
+        setMoreSection('history');
+        setActiveTab('more');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    } catch (error) {
+      console.error('Could not save planner draft:', error);
+      setSaveStatus('Your changes need attention');
+      setAuthError(error?.message
+        ? `Could not save your draft: ${error.message}`
+        : 'Could not save your draft. Please try again.');
+      queueNotification(
+        `draft-save-error-${year}`,
+        'Draft could not be saved',
+        'Your answers are still on this screen. Please try saving again.',
+        'warning'
+      );
+    } finally {
+      setDraftSaveBusy(false);
+    }
   };
   const selectAnnualPlan = (year) => {
     setYearMenuOpen(false);
@@ -1823,6 +1888,9 @@ function PlannerPage() {
         <button type="button" className="planner-primary-button" onClick={saveMyLife} disabled={!lifeComplete || !dataReady || !isOnline || lifeSaveRequested}>
           {lifeSaveRequested ? 'Saving your reflection…' : lifeSetupSaved ? 'Update My Life' : 'Save My Life and continue'}
         </button>
+        <button type="button" className="planner-save-later-button" onClick={saveAndContinueLater} disabled={saveLaterDisabled}>
+          {draftSaveBusy ? 'Saving your draft…' : 'Save and continue later'}
+        </button>
       </div>
       </>
     );
@@ -1952,6 +2020,9 @@ function PlannerPage() {
       <p>Growth takes time. Save the milestones and reflections you’ve entered so far.</p>
       <button type="button" className="planner-primary-button" onClick={saveMyGrowth} disabled={!canOpenGrowth || !dataReady || !isOnline || growthSaveRequested}>
       {growthSaveRequested ? 'Saving your growth…' : planner.growthSetupComplete ? 'Update My Growth' : 'Save My Growth'}
+      </button>
+      <button type="button" className="planner-save-later-button" onClick={saveAndContinueLater} disabled={saveLaterDisabled}>
+        {draftSaveBusy ? 'Saving your draft…' : 'Save and continue later'}
       </button>
     </div>
       </>
@@ -2103,6 +2174,9 @@ function PlannerPage() {
         {!hasActionableGoal(planner) && <p>Add at least one current-year goal and its action step before moving to My Growth.</p>}
         <button type="button" className="planner-primary-button" onClick={saveCurrentYear} disabled={!canOpenCurrentYear || !hasActionableGoal(planner) || !dataReady || !isOnline || yearSaveRequested}>
           {yearSaveRequested ? 'Saving your current-year plan…' : planner.yearSetupComplete ? 'Update Current Year and continue to My Growth' : 'Save Current Year and continue to My Growth'}
+        </button>
+        <button type="button" className="planner-save-later-button" onClick={saveAndContinueLater} disabled={saveLaterDisabled}>
+          {draftSaveBusy ? 'Saving your draft…' : 'Save and continue later'}
         </button>
       </div>
       </>
