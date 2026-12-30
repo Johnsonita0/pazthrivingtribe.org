@@ -118,7 +118,7 @@
 .planner-google-button { display: flex; align-items: center; justify-content: center; gap: 12px; width: 100%; padding: 12px; border: 1px solid #e2e5df; border-radius: 7px; background: #fff; color: #35463d; font-size: 12px; font-weight: 600; }
 .planner-google-button:hover { background: #f8faf8; }
 .planner-google-button:disabled { opacity: .6; }
-.planner-google-g { font-family: Arial, sans-serif; font-size: 16px; font-weight: 700; color: #4285f4; }
+.planner-google-logo { width: 18px; height: 18px; flex: 0 0 18px; }
 .planner-divider { display: flex; align-items: center; gap: 12px; margin: 18px 0; color: #9aa39d; font-size: 10px; }
 .planner-divider::before,.planner-divider::after { content: ''; height: 1px; flex: 1; background: #eceee9; }
 .planner-auth-form { display: grid; gap: 13px; }
@@ -175,13 +175,14 @@
 .planner-shop-board-heading { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 10px; }
 .planner-shop-board-heading .planner-eyebrow { margin-bottom: 4px; color: var(--planner-green); }
 .planner-shop-board-heading h2 { margin: 0; color: var(--planner-green-dark); font: 800 18px/1.3 'DM Sans',sans-serif; }
-.planner-shop-book-slide { display: grid; grid-template-columns: 120px minmax(0,1fr); align-items: stretch; gap: 16px; min-height: 165px; padding: 12px; border: 1px solid #e0e9e2; border-radius: 12px; background: #fff; }
-.planner-shop-book-cover { display: block; width: 100%; height: 165px; min-height: 0; border-radius: 8px; object-fit: cover; }
-.planner-shop-book-copy { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 3px 0; }
+.planner-shop-book-slide { display: grid; grid-template-columns: 120px minmax(0,1fr); align-items: stretch; gap: 16px; height: 189px; min-height: 0; box-sizing: border-box; overflow: hidden; padding: 12px; border: 1px solid #e0e9e2; border-radius: 12px; background: #fff; }
+.planner-shop-book-cover { display: block; width: 100%; height: 100%; min-height: 0; border-radius: 8px; object-fit: cover; }
+.planner-shop-book-copy { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; min-height: 0; padding: 3px 0; }
+.planner-shop-book-details { flex: 1; width: 100%; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .planner-shop-book-category { color: #66836d; font-size: 9px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
-.planner-shop-book-copy h3 { margin: 6px 0 8px; color: var(--planner-green-dark); font: 800 18px/1.35 'DM Sans',sans-serif; overflow-wrap: anywhere; }
-.planner-shop-book-copy > p { display: -webkit-box; margin: 0 0 8px; overflow: hidden; color: var(--planner-muted); font-size: 11px; line-height: 1.6; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-.planner-shop-book-link { display: inline-flex; align-items: center; margin-top: auto; padding: 10px 14px; border-radius: 999px; background: var(--planner-green-dark); color: #fff; font-size: 10px; font-weight: 800; text-decoration: none; }
+.planner-shop-book-details h3 { margin: 6px 0 8px; color: var(--planner-green-dark); font: 800 18px/1.35 'DM Sans',sans-serif; overflow-wrap: anywhere; }
+.planner-shop-book-details > p { margin: 0 0 8px; color: var(--planner-muted); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
+.planner-shop-book-link { display: inline-flex; flex: 0 0 auto; align-items: center; margin-top: auto; padding: 10px 14px; border-radius: 999px; background: var(--planner-green-dark); color: #fff; font-size: 10px; font-weight: 800; text-decoration: none; }
 .planner-shop-book-link:hover { background: var(--planner-green); }
 .planner-shop-book-controls { display: flex; align-items: center; gap: 7px; }
 .planner-shop-book-controls button { min-width: 32px; height: 32px; padding: 0 9px; border: 1px solid #dce8e0; border-radius: 999px; background: #fff; color: var(--planner-green-dark); font-size: 10px; font-weight: 700; }
@@ -290,6 +291,23 @@
 .planner-life-save { display: grid; justify-items: center; gap: 10px; margin: 22px 0 30px; }
 .planner-life-save p { margin: 0; color: var(--planner-muted); font-size: 11px; text-align: center; }
 .planner-life-save .planner-primary-button { max-width: 360px; }
+.planner-life-summary-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; }
+.planner-life-summary-header h2 { margin: 0; color: var(--planner-green-dark); font: 800 20px/1.3 'DM Sans',sans-serif; }
+.planner-life-summary-header .planner-intro { margin: 7px 0 0; }
+.planner-life-edit-button { flex: 0 0 auto; padding: 9px 13px; border: 1px solid #d5e3d8; border-radius: 999px; background: #f5f9f5; color: var(--planner-green-dark); font-size: 10px; font-weight: 800; }
+.planner-life-edit-button:hover { background: #eaf3ec; }
+.planner-life-summary-profile { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; margin: 0; }
+.planner-life-summary-profile > div { min-width: 0; padding: 11px 12px; border: 1px solid #e5ece6; border-radius: 9px; background: #f8fbf8; }
+.planner-life-summary-profile dt,.planner-life-summary-list dt { color: #718077; font-size: 9px; font-weight: 800; letter-spacing: .04em; }
+.planner-life-summary-profile dd,.planner-life-summary-list dd { margin: 5px 0 0; color: var(--planner-ink); font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
+.planner-life-summary-list { display: grid; gap: 9px; margin: 0; }
+.planner-life-summary-list > div { padding: 12px; border: 1px solid #e5ece6; border-radius: 9px; background: #fbfdfb; }
+.planner-life-summary-two-column { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 22px; }
+.planner-life-summary-ratings,.planner-life-summary-focus { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.planner-life-summary-ratings li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #edf1ed; color: #52635a; font-size: 10px; }
+.planner-life-summary-ratings strong { color: var(--planner-green-dark); font-size: 11px; white-space: nowrap; }
+.planner-life-summary-ratings small { margin-left: 2px; color: #87948a; font-size: 8px; }
+.planner-life-summary-focus li { padding: 8px 10px; border-radius: 8px; background: #f5f8f5; color: #52635a; font-size: 10px; overflow-wrap: anywhere; }
 .planner-goal-milestones { margin-top: 0; }
 .planner-goal-milestone { padding: 14px 0; border-top: 1px solid #edf0ea; }
 .planner-goal-milestone:first-of-type { padding-top: 0; border-top: 0; }
@@ -433,10 +451,9 @@
   .planner-shop-board-heading { align-items: flex-start; flex-wrap: wrap; }
   .planner-shop-board-heading h2 { font-size: 16px; }
   .planner-shop-book-controls { margin-left: auto; }
-  .planner-shop-book-slide { grid-template-columns: 92px minmax(0,1fr); gap: 10px; min-height: 140px; padding: 9px; }
-  .planner-shop-book-cover { height: 140px; }
-  .planner-shop-book-copy h3 { font-size: 14px; }
-  .planner-shop-book-copy > p { margin-bottom: 7px; font-size: 10px; -webkit-line-clamp: 3; }
+  .planner-shop-book-slide { grid-template-columns: 92px minmax(0,1fr); gap: 10px; height: 158px; min-height: 0; padding: 9px; }
+  .planner-shop-book-details h3 { font-size: 14px; }
+  .planner-shop-book-details > p { margin-bottom: 7px; font-size: 10px; }
   .planner-shop-book-link { padding: 9px 11px; font-size: 9px; }
   .planner-progress-card { width: 100%; flex: auto; padding: 10px 12px; border-radius: 11px; }
   .planner-progress-label strong { font-size: 19px; }
@@ -453,6 +470,10 @@
   .planner-section-heading h2 { font-size: 18px; }
   .planner-intro { margin: 0 0 17px; font-size: 11px; }
   .planner-field-grid,.planner-field-grid.planner-three { grid-template-columns: 1fr; gap: 11px; margin: 13px 0; }
+  .planner-life-summary-header { flex-direction: column; align-items: stretch; gap: 12px; }
+  .planner-life-edit-button { align-self: flex-start; }
+  .planner-life-summary-profile,.planner-life-summary-two-column { grid-template-columns: 1fr; }
+  .planner-life-summary-two-column { gap: 17px; }
   .planner-field > span { font-size: 10px; }
   .planner-field textarea { min-height: 74px; }
   .planner-question-list { gap: 12px; margin: 16px 0; }

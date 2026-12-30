@@ -507,6 +507,7 @@ function PlannerPage() {
   const [historyError, setHistoryError] = useState('');
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const [lifeSetupSaved, setLifeSetupSaved] = useState(false);
+  const [editingLife, setEditingLife] = useState(false);
   const [lifeSaveRequested, setLifeSaveRequested] = useState(false);
   const [successStep, setSuccessStep] = useState('');
   const [yearSetupSaved, setYearSetupSaved] = useState(false);
@@ -900,6 +901,7 @@ function PlannerPage() {
     const loadPlanner = async () => {
       setSaveStatus('Loading your planner…');
       setLifeSetupSaved(false);
+      setEditingLife(false);
       setYearSetupSaved(false);
       setLifeSetupSaved(false);
       try {
@@ -967,11 +969,12 @@ function PlannerPage() {
             queueNotification(`saved-${selectedYear}`, 'Plan saved', `Your ${selectedYear} plan is up to date.`);
             setHistoryRefresh((current) => current + 1);
             setAuthError(result.welcomeEmailWarning || '');
-            if (planner.lifeSetupComplete) setLifeSetupSaved(true);
+            setLifeSetupSaved(Boolean(planner.lifeSetupComplete));
             setYearSetupSaved(hasActionableGoal(planner));
             if (lifeSaveRequested && planner.lifeSetupComplete) {
               setSuccessStep('life');
               setLifeSaveRequested(false);
+              setEditingLife(false);
             }
             if (yearSaveRequested && hasActionableGoal(planner)) {
               setYearSaveRequested(false);
@@ -1061,6 +1064,8 @@ function PlannerPage() {
     setAuthError('');
     setSuccessStep('');
     if (year === selectedYear) return;
+    setLifeSetupSaved(false);
+    setEditingLife(false);
     setDataReady(false);
     setActiveTab('life');
     setSelectedYear(year);
@@ -1070,8 +1075,10 @@ function PlannerPage() {
     setAuthError('');
     setMoreSection('home');
     setSuccessStep('');
+    setEditingLife(false);
     setActiveTab(tab);
     if (year !== selectedYear) {
+      setLifeSetupSaved(false);
       setDataReady(false);
       setSelectedYear(year);
     }
@@ -1108,6 +1115,8 @@ function PlannerPage() {
     setAuthError('');
     setYearDraft(String(year));
     setAvailableYears((years) => [...new Set([...years, year])].sort((left, right) => right - left));
+    setLifeSetupSaved(false);
+    setEditingLife(false);
     setDataReady(false);
     setActiveTab('life');
     setSelectedYear(year);
@@ -1284,6 +1293,7 @@ function PlannerPage() {
       setLoadedPlanKey(null);
       setDataReady(false);
       setLifeSetupSaved(false);
+      setEditingLife(false);
       setLifeSaveRequested(false);
       setSuccessStep('');
       setYearSetupSaved(false);
@@ -1505,8 +1515,64 @@ function PlannerPage() {
     </label>
   );
 
-  const renderLife = () => (
-    <>
+  const renderLife = () => {
+    if (lifeSetupSaved && !editingLife && planner.lifeSetupComplete && dataReady) {
+      return (
+        <div className="planner-life-summary">
+          <section className="planner-panel">
+            <div className="planner-life-summary-header">
+              <div>
+                <p className="planner-eyebrow">MY LIFE · {selectedYear}</p>
+                <h2>Your reflection is saved.</h2>
+                <p className="planner-intro">Your saved answers are ready whenever you want to revisit them.</p>
+              </div>
+              <button type="button" className="planner-life-edit-button" onClick={() => setEditingLife(true)}>Edit My Life</button>
+            </div>
+            <dl className="planner-life-summary-profile">
+              <div><dt>Your name</dt><dd>{planner.name || '—'}</dd></div>
+              <div><dt>Gender</dt><dd>{planner.gender ? `${String(planner.gender).charAt(0).toUpperCase()}${String(planner.gender).slice(1)}` : '—'}</dd></div>
+              <div><dt>My theme for {selectedYear}</dt><dd>{planner.theme || '—'}</dd></div>
+            </dl>
+          </section>
+
+          <section className="planner-panel">
+            <h3 className="planner-small-heading">My reflections</h3>
+            <dl className="planner-life-summary-list">
+              {LIFE_QUESTIONS.map((questionTemplate, index) => (
+                <div key={questionTemplate}>
+                  <dt>{formatYearText(questionTemplate, selectedYear)}</dt>
+                  <dd>{planner.review[index] || '—'}</dd>
+                </div>
+              ))}
+              <div>
+                <dt>My biggest lesson from {selectedYear - 1}</dt>
+                <dd>{planner.lesson || '—'}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section className="planner-panel planner-life-summary-two-column">
+            <div>
+              <h3 className="planner-small-heading">Life areas</h3>
+              <ul className="planner-life-summary-ratings">
+                {LIFE_AREAS.map((area, index) => (
+                  <li key={area}><span>{area}</span><strong>{Number(planner.ratings[index]) || '—'}<small>/5</small></strong></li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h3 className="planner-small-heading">Areas needing attention</h3>
+              <ul className="planner-life-summary-focus">
+                {planner.focusAreas.map((area, index) => <li key={`${index}-${area}`}>{area || '—'}</li>)}
+              </ul>
+            </div>
+          </section>
+        </div>
+      );
+    }
+
+    return (
+      <>
       <section className="planner-panel">
         <div className="planner-section-heading">
           <div><p className="planner-eyebrow">LOOKING BACK</p><h2>Make room for reflection.</h2></div>
@@ -1568,8 +1634,9 @@ function PlannerPage() {
           {lifeSaveRequested ? 'Saving your reflection…' : 'Save My Life and continue'}
         </button>
       </div>
-    </>
-  );
+      </>
+    );
+  };
 
   const renderGrowth = () => (
     <>
@@ -1765,9 +1832,11 @@ function PlannerPage() {
           <article className="planner-shop-book-slide" key={book.id} aria-live={shopBooksPaused ? 'polite' : 'off'}>
             <ProductCover product={book} className="planner-shop-book-cover" />
             <div className="planner-shop-book-copy">
-              <span className="planner-shop-book-category">{book.category || 'PAZ Shop book'}</span>
-              <h3>{book.title}</h3>
-              <p>{book.description || 'Discover this book in the PAZ Shop.'}</p>
+              <div className="planner-shop-book-details" role="region" tabIndex={0} aria-label={`Book details: ${book.title}`}>
+                <span className="planner-shop-book-category">{book.category || 'PAZ Shop book'}</span>
+                <h3>{book.title}</h3>
+                <p>{book.description || 'Discover this book in the PAZ Shop.'}</p>
+              </div>
               <a className="planner-shop-book-link" href={getShopBookUrl(book)} target="_blank" rel="noopener noreferrer" title="Opens the PAZ Shop in a new browser tab">
                 {getShopBookActionLabel(book)}
               </a>
@@ -2184,10 +2253,6 @@ function PlannerPage() {
             <p className="planner-eyebrow">{authMode === 'signup' ? 'YOUR NEXT CHAPTER' : 'WELCOME BACK'}</p>
             <h2>{authMode === 'signup' ? 'Make this year yours.' : 'Pick up where you left off.'}</h2>
             <p className="planner-auth-subtitle">{authMode === 'signup' ? 'Create your account to start your personal plan.' : 'Sign in to open your saved plan.'}</p>
-            <button type="button" className="planner-google-button" onClick={signInWithGoogle} disabled={authBusy}>
-              <span className="planner-google-g">G</span> Continue with Google
-            </button>
-            <div className="planner-divider"><span>or use your email</span></div>
             <form onSubmit={submitAuth} className="planner-auth-form">
               {authMode === 'signup' && <label className="planner-field"><span>Your name</span><input autoComplete="name" value={authName} onChange={(event) => setAuthName(event.target.value)} placeholder="How should we call you?" required /></label>}
               <label className="planner-field"><span>Email address</span><input type="email" autoComplete="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} placeholder="you@example.com" required /></label>
@@ -2197,6 +2262,16 @@ function PlannerPage() {
               <button type="submit" className="planner-primary-button" disabled={authBusy || isSupabaseStub}>{authBusy ? 'One moment…' : authMode === 'signup' ? 'Create my planner' : 'Sign in'}</button>
               {isSupabaseStub && <p className="planner-setup-note">Planner accounts need Supabase credentials configured by the site owner.</p>}
             </form>
+            <div className="planner-divider"><span>or</span></div>
+            <button type="button" className="planner-google-button" onClick={signInWithGoogle} disabled={authBusy}>
+              <svg className="planner-google-logo" viewBox="0 0 48 48" aria-hidden="true">
+                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.91 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z" />
+                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.73 7.18l7.74 6c4.52-4.18 7.03-10.34 7.03-17.65Z" />
+                <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-3-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.64 0 20.2 0 24s.92 7.36 2.55 10.78l7.98-6.19Z" />
+                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.92-5.8l-7.74-6c-2.13 1.43-4.86 2.27-8.18 2.27-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z" />
+              </svg>
+              Continue with Google
+            </button>
             <p className="planner-auth-switch">
               {authMode === 'signup' ? 'Already have a planner?' : 'New to the planner?'}{' '}
               <button type="button" onClick={() => { setAuthMode(authMode === 'signup' ? 'login' : 'signup'); setAuthError(''); setAuthNotice(''); }}>
