@@ -5,6 +5,8 @@ import ProductCover, { resolveProductCover } from './components/ProductCover';
 import CustomDropdown from "./components/CustomDropdown";
 import DateTimePicker from "./components/DateTimePicker";
 import ProductDescriptionAssist from "./components/ProductDescriptionAssist";
+import PlannerAdminAvatar from "./components/PlannerAdminAvatar";
+import PlannerMemoryVerseAdmin from "./components/PlannerMemoryVerseAdmin";
 import { toDateTimeLocalValue, toIsoDateTime } from "./utils/productAvailability";
 import "./components/masterclass-admin.css";
 import "./components/planner-admin.css";
@@ -414,10 +416,25 @@ function MasterclassAdminPanel({ registrants, loading, error, onRefresh, onDelet
   );
 }
 
+function getLastLoginLabel(lastSignInAt, now) {
+  if (!lastSignInAt) return "Never signed in";
+  const signedInAt = Date.parse(lastSignInAt);
+  if (!Number.isFinite(signedInAt)) return "Last login unavailable";
+  const seconds = Math.max(0, Math.floor((now - signedInAt) / 1000));
+  if (seconds < 60) return `Last login ${seconds} sec ago`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `Last login ${minutes} min ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `Last login ${hours} hr ago`;
+  const days = Math.floor(hours / 24);
+  return `Last login ${days} day${days === 1 ? "" : "s"} ago`;
+}
+
 function PlannerAdminPanel({ session, onCountChange }) {
   const [users, setUsers] = useState([]);
   const [usersLoading, setUsersLoading] = useState(true);
   const [usersError, setUsersError] = useState("");
+  const [activePlannerTab, setActivePlannerTab] = useState("members");
   const [search, setSearch] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
   const [selectedUser, setSelectedUser] = useState(null);
@@ -457,7 +474,17 @@ function PlannerAdminPanel({ session, onCountChange }) {
         });
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error || "Could not load planner accounts.");
-        const nextUsers = Array.isArray(result.users) ? result.users : [];
+        const checkedAt = Date.now();
+        const nextUsers = (Array.isArray(result.users) ? result.users : []).map((user) => {
+          const signedInAt = Date.parse(user.lastSignInAt || "");
+          return {
+            ...user,
+            lastLoginLabel: getLastLoginLabel(user.lastSignInAt, checkedAt),
+            activeInLast24Hours: Number.isFinite(signedInAt)
+              && signedInAt <= checkedAt
+              && checkedAt - signedInAt < 24 * 60 * 60 * 1000,
+          };
+        });
         if (active) {
           setUsers(nextUsers);
           onCountChange?.(nextUsers.length);
@@ -584,7 +611,48 @@ function PlannerAdminPanel({ session, onCountChange }) {
       <div className="planner-admin-summary" aria-live="polite">
         <div><strong>{usersLoading ? "…" : users.length}</strong><span>Planner users</span></div>
         <div><strong>{usersLoading ? "…" : users.filter((user) => user.lastSignInAt).length}</strong><span>Planner users with a sign-in</span></div>
+        <div><strong>{usersLoading ? "…" : users.filter((user) => user.activeInLast24Hours).length}</strong><span>Active in last 24 hours</span></div>
       </div>
+      <div className="planner-admin-tabs" role="tablist" aria-label="Planner monitor sections">
+        <button
+          type="button"
+          id="planner-admin-members-tab"
+          role="tab"
+          aria-selected={activePlannerTab === "members"}
+          aria-controls="planner-admin-members-panel"
+          className={activePlannerTab === "members" ? "is-active" : ""}
+          onClick={() => setActivePlannerTab("members")}
+        >
+          Planner members
+        </button>
+        <button
+          type="button"
+          id="planner-admin-memory-verse-tab"
+          role="tab"
+          aria-selected={activePlannerTab === "memory-verse"}
+          aria-controls="planner-admin-memory-verse-panel"
+          className={activePlannerTab === "memory-verse" ? "is-active" : ""}
+          onClick={() => setActivePlannerTab("memory-verse")}
+        >
+          Memory verse
+        </button>
+      </div>
+      <section
+        id="planner-admin-memory-verse-panel"
+        className="planner-admin-tabpanel"
+        role="tabpanel"
+        aria-labelledby="planner-admin-memory-verse-tab"
+        hidden={activePlannerTab !== "memory-verse"}
+      >
+        <PlannerMemoryVerseAdmin session={session} />
+      </section>
+      <div
+        id="planner-admin-members-panel"
+        className="planner-admin-tabpanel"
+        role="tabpanel"
+        aria-labelledby="planner-admin-members-tab"
+        hidden={activePlannerTab !== "members"}
+      >
       <label className="planner-admin-search">
         <span>Find a planner user</span>
         <input
@@ -609,12 +677,13 @@ function PlannerAdminPanel({ session, onCountChange }) {
             >
               <span className="planner-admin-user-avatar" aria-hidden="true">
                 <span>{String(user.displayName || user.email || "?").trim().charAt(0).toUpperCase()}</span>
-                {user.avatarUrl && <img src={user.avatarUrl} alt="" onError={(event) => { event.currentTarget.hidden = true; }} />}
+                <PlannerAdminAvatar profiles={[user]} />
               </span>
               <span className="planner-admin-user-copy">
                 <strong>{user.displayName || "Planner user"}</strong>
                 <small>{user.email || "No email address"}</small>
                 <small>Joined {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : "date unavailable"}</small>
+                <small>{user.lastLoginLabel}</small>
               </span>
               <span className="planner-admin-user-action">View details</span>
             </button>
@@ -640,13 +709,7 @@ function PlannerAdminPanel({ session, onCountChange }) {
               <div className="planner-admin-modal-identity">
                 <span className="planner-admin-modal-avatar" aria-hidden="true">
                   <span>{String(userDetails?.user?.name || selectedUser.displayName || selectedUser.email || "?").trim().charAt(0).toUpperCase()}</span>
-                  {(userDetails?.user?.avatarUrl || selectedUser.avatarUrl) && (
-                    <img
-                      src={userDetails?.user?.avatarUrl || selectedUser.avatarUrl}
-                      alt=""
-                      onError={(event) => { event.currentTarget.hidden = true; }}
-                    />
-                  )}
+                  <PlannerAdminAvatar profiles={[userDetails?.user, selectedUser]} />
                 </span>
                 <div className="planner-admin-modal-identity-copy">
                   <span>PLANNER ACCOUNT</span>
@@ -754,6 +817,7 @@ function PlannerAdminPanel({ session, onCountChange }) {
           </section>
         </div>
       )}
+      </div>
     </section>
   );
 }

@@ -8,9 +8,17 @@ const PLANNER_API_URL = (import.meta.env.VITE_PLANNER_API_URL || '').replace(/\/
 const plannerApiUrl = `${PLANNER_API_URL}/api/planner-data`;
 const plannerPushApiUrl = `${PLANNER_API_URL}/api/planner-push`;
 const plannerAccountWelcomeApiUrl = `${PLANNER_API_URL}/api/planner-account-welcome`;
+const plannerMemoryVerseApiUrl = `${PLANNER_API_URL}/api/planner-memory-verse`;
 const DEFAULT_PLAN_YEAR = new Date().getFullYear() + 1;
 const INSTALL_MARKER_KEY = 'paz-planner-installed';
 const PENDING_ACCOUNT_WELCOME_KEY = 'paz-planner-pending-account-welcome';
+const PLANNER_SOCIAL_LINKS = [
+  ['Facebook', 'https://facebook.com/pazthrivingtribe', 'fa-facebook-f'],
+  ['Instagram', 'https://instagram.com/pazthrivingtribe', 'fa-instagram'],
+  ['Twitter', 'https://twitter.com/pazthrivingtribe', 'fa-twitter'],
+  ['YouTube', 'https://youtube.com/@pazthrivingtribe', 'fa-youtube'],
+  ['LinkedIn', 'https://linkedin.com/company/pazthrivingtribe', 'fa-linkedin-in'],
+];
 
 const isPublicShopBook = (product) => {
   const status = String(product.status || '').toLowerCase();
@@ -521,6 +529,10 @@ function PlannerPage() {
   const [session, setSession] = useState(null);
   const [planner, setPlanner] = useState(EMPTY_PLANNER);
   const [selectedYear, setSelectedYear] = useState(DEFAULT_PLAN_YEAR);
+  const [memoryVerse, setMemoryVerse] = useState(null);
+  const [memoryVerseLoading, setMemoryVerseLoading] = useState(true);
+  const [memoryVerseError, setMemoryVerseError] = useState("");
+  const [memoryVerseRetry, setMemoryVerseRetry] = useState(0);
   const [availableYears, setAvailableYears] = useState([]);
   const [yearMenuOpen, setYearMenuOpen] = useState(false);
   const [yearDraft, setYearDraft] = useState(String(DEFAULT_PLAN_YEAR));
@@ -622,6 +634,35 @@ function PlannerPage() {
       }, ...current].slice(0, 12);
     });
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const loadMemoryVerse = async () => {
+      setMemoryVerseLoading(true);
+      setMemoryVerseError("");
+      setMemoryVerse(null);
+      try {
+        const response = await fetch(`${plannerMemoryVerseApiUrl}?year=${encodeURIComponent(selectedYear)}`);
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Could not load this year’s memory verse.');
+        if (result.verse !== null && (
+          !result.verse
+          || typeof result.verse.reference !== 'string'
+          || typeof result.verse.text !== 'string'
+        )) {
+          throw new Error('This year’s memory verse was returned in an invalid format.');
+        }
+        if (active) setMemoryVerse(result.verse);
+      } catch (error) {
+        console.error(`Could not load the ${selectedYear} planner memory verse:`, error);
+        if (active) setMemoryVerseError(error?.message || 'Could not load this year’s memory verse.');
+      } finally {
+        if (active) setMemoryVerseLoading(false);
+      }
+    };
+    loadMemoryVerse();
+    return () => { active = false; };
+  }, [memoryVerseRetry, selectedYear]);
 
   useEffect(() => {
     const captureInstallPrompt = (event) => {
@@ -2318,10 +2359,10 @@ function PlannerPage() {
   return (
     <main className="planner-app">
       <header className="planner-topbar">
-        <a className="planner-brand" href="/planner/" aria-label="PAZ Planner home">
+        <div className="planner-brand">
           <img className="planner-brand-logo" src="/logo/logo2.jpeg" alt="" />
           <span>PAZ <span className="planner-brand-light">PLANNER</span></span>
-        </a>
+        </div>
         <div className="planner-topbar-actions" ref={headerMenuRef}>
           {session && <span className="planner-saved-indicator"><i />{displaySaveStatus}</span>}
           {!isInstalled && (
@@ -2506,11 +2547,24 @@ function PlannerPage() {
         <div className="planner-dashboard">
           {!isMoreTab && <section className="planner-welcome">
             <div className="planner-welcome-copy">
-              <span className="planner-welcome-sprout" aria-hidden="true">
-                <svg viewBox="0 0 48 48" fill="none">
-                  <path d="M24 39V22m0 7c-8 0-13-5-13-13 8 0 13 5 13 13Zm0-7c0-8 5-13 13-13 0 8-5 13-13 13Z" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </span>
+              <aside className="planner-memory-verse-card" aria-live="polite">
+                <span className="planner-memory-verse-label">MEMORY VERSE · {selectedYear}</span>
+                {memoryVerseLoading ? (
+                  <span className="planner-memory-verse-message">Loading this year’s memory verse…</span>
+                ) : memoryVerseError ? (
+                  <>
+                    <span className="planner-memory-verse-message">This year’s memory verse could not be loaded.</span>
+                    <button type="button" onClick={() => setMemoryVerseRetry((current) => current + 1)}>Try again</button>
+                  </>
+                ) : memoryVerse ? (
+                  <>
+                    <span className="planner-memory-verse-text">{memoryVerse.text}</span>
+                    <strong className="planner-memory-verse-reference">{memoryVerse.reference}</strong>
+                  </>
+                ) : (
+                  <span className="planner-memory-verse-message">No memory verse has been set for {selectedYear} yet.</span>
+                )}
+              </aside>
               <p className="planner-eyebrow">YOUR {selectedYear} PERSONAL DEVELOPMENT PLAN</p>
               <h1>A year to <em>become.</em></h1>
               <p>Hi{planner.name ? `, ${planner.name.split(' ')[0]}` : ''}. Take a breath, get honest, and make a plan that feels like yours.</p>
@@ -2613,9 +2667,27 @@ function PlannerPage() {
             <img src="/image/pic13.png" alt="" aria-hidden="true" />
             <span>Coach Roseline Iraoya</span>
           </div>
+          <nav className="planner-social-links" aria-label="PAZ social media">
+            {PLANNER_SOCIAL_LINKS.map(([name, url, icon]) => (
+              <a key={name} href={url} target="_blank" rel="noopener noreferrer" aria-label={name}>
+                <i className={`fa-brands ${icon}`} aria-hidden="true" />
+              </a>
+            ))}
+          </nav>
           <button type="button" onClick={() => setDialog({ type: 'privacy' })}>Privacy &amp; Data Use</button>
         </footer>
-      ) : <p className="planner-footer">A PAZ THRIVING TRIBE RESOURCE <span>·</span> GROW WITH GRACE</p>}
+      ) : (
+        <footer className="planner-footer planner-public-footer">
+          <span>A PAZ THRIVING TRIBE RESOURCE <span>·</span> GROW WITH GRACE</span>
+          <nav className="planner-social-links" aria-label="PAZ social media">
+            {PLANNER_SOCIAL_LINKS.map(([name, url, icon]) => (
+              <a key={name} href={url} target="_blank" rel="noopener noreferrer" aria-label={name}>
+                <i className={`fa-brands ${icon}`} aria-hidden="true" />
+              </a>
+            ))}
+          </nav>
+        </footer>
+      )}
       {dialog && (
         <div className="planner-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setDialog(null); }}>
           <section className={`planner-modal ${dialog.type === 'privacy' ? 'planner-privacy-modal' : ''} ${['profileSettings', 'notificationSettings', 'changePassword'].includes(dialog.type) ? 'planner-settings-modal' : ''}`} role="dialog" aria-modal="true" aria-labelledby="planner-modal-title">

@@ -73,7 +73,7 @@
 
 .planner-admin-summary {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin: 20px 0;
 }
@@ -96,6 +96,143 @@
 .planner-admin-user-copy small {
   color: #64748b;
   font-size: 0.8rem;
+}
+
+.planner-admin-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 18px 0 14px;
+  border-bottom: 1px solid #dce8e1;
+}
+
+.planner-admin-tabs button {
+  padding: 10px 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #64748b;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.planner-admin-tabs button.is-active {
+  border-bottom-color: #1c6d5d;
+  color: #14532d;
+}
+
+.planner-admin-tabs button:focus-visible {
+  outline: 2px solid #1c6d5d;
+  outline-offset: 2px;
+}
+
+.planner-admin-tabpanel {
+  min-width: 0;
+}
+
+.planner-admin-memory-verse {
+  margin: 0 0 20px;
+  padding: 16px;
+  border: 1px solid #dce8e1;
+  border-radius: 13px;
+  background: #f8fbf9;
+}
+
+.planner-admin-memory-verse-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.planner-admin-memory-verse-heading span {
+  color: #1c6d5d;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+}
+
+.planner-admin-memory-verse-heading h3 {
+  margin: 5px 0;
+  color: #12392e;
+  font-size: 1.15rem;
+}
+
+.planner-admin-memory-verse-heading p {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.84rem;
+}
+
+.planner-admin-memory-verse-heading button,
+.planner-admin-memory-verse-form > button {
+  min-height: 40px;
+  padding: 9px 14px;
+  border: 1px solid #b9d7c6;
+  border-radius: 9px;
+  background: #f2faf5;
+  color: #14532d;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.planner-admin-memory-verse-form {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.35fr) minmax(180px, 0.75fr) minmax(0, 2fr);
+  align-items: end;
+  gap: 12px;
+}
+
+.planner-admin-memory-verse-form label {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  color: #334155;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.planner-admin-memory-verse-form input,
+.planner-admin-memory-verse-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #fff;
+  color: #1f2937;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.planner-admin-memory-verse-form textarea {
+  min-height: 88px;
+  resize: vertical;
+  line-height: 1.55;
+}
+
+.planner-admin-memory-verse-form > .planner-admin-error,
+.planner-admin-memory-verse-form > .planner-admin-success {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.planner-admin-memory-verse-form > button {
+  grid-column: 1 / -1;
+  justify-self: end;
+  border-color: #14532d;
+  background: #14532d;
+  color: #fff;
+}
+
+.planner-admin-memory-verse-form > button:disabled,
+.planner-admin-memory-verse-heading button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .planner-admin-search,
@@ -420,6 +557,14 @@
   .planner-admin-summary,
   .planner-admin-profile-grid {
     grid-template-columns: 1fr;
+  }
+
+  .planner-admin-memory-verse-form {
+    grid-template-columns: 1fr;
+  }
+
+  .planner-admin-memory-verse-form > button {
+    width: 100%;
   }
 
   .planner-admin-modal-backdrop {
