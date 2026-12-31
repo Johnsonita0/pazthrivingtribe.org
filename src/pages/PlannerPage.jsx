@@ -580,6 +580,15 @@ const PLANNER_GUIDE_STEPS = [
   }
 ];
 
+const PLANNER_MENTOR_TIPS = [
+  'Start with one honest reflection. What went well this year?',
+  'Choose one meaningful goal before adding more.',
+  'Make each goal actionable by naming your next small step.',
+  'Review your plan weekly and adjust it without judgment.',
+  'Celebrate progress, not only completed goals.',
+  'Connect growth milestones to habits you can practice.'
+];
+
 function getNextPlannerGuideStep(planner) {
   return PLANNER_GUIDE_STEPS.find((step) => !step.isComplete(planner)) || null;
 }
@@ -748,6 +757,7 @@ function PlannerPage() {
   const [authSessionReady, setAuthSessionReady] = useState(isSupabaseStub);
   const [plannerIntroVisible, setPlannerIntroVisible] = useState(true);
   const [plannerGuideStage, setPlannerGuideStage] = useState('closed');
+  const [mentorTipIndex, setMentorTipIndex] = useState(0);
   const [notificationPromptOpen, setNotificationPromptOpen] = useState(false);
   const updateSession = useCallback((nextSession) => {
     setSession(nextSession);
@@ -1184,18 +1194,15 @@ function PlannerPage() {
         '',
         `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
       );
+      setActiveTab(launchStep);
+      setMoreSection('home');
       if (plannerGuideStep) {
-        let guideTimer;
         const robotTimer = window.setTimeout(() => {
-          setActiveTab(plannerGuideStep.tab);
-          setMoreSection('home');
           savePlannerPreference(PLANNER_GUIDE_SEEN_KEY_PREFIX, userId);
           setPlannerGuideStage('robot');
-          guideTimer = window.setTimeout(() => setPlannerGuideStage('guide'), 1500);
         }, 0);
         return () => {
           window.clearTimeout(robotTimer);
-          window.clearTimeout(guideTimer);
         };
       }
     }
@@ -1205,16 +1212,20 @@ function PlannerPage() {
     }
     if (readPlannerPreference(PLANNER_GUIDE_SEEN_KEY_PREFIX, userId)) return undefined;
 
-    const robotTimer = window.setTimeout(() => setPlannerGuideStage('robot'), 4000);
-    const guideTimer = window.setTimeout(() => {
+    const robotTimer = window.setTimeout(() => {
       savePlannerPreference(PLANNER_GUIDE_SEEN_KEY_PREFIX, userId);
-      setPlannerGuideStage('guide');
-    }, 5500);
-    return () => {
-      window.clearTimeout(robotTimer);
-      window.clearTimeout(guideTimer);
-    };
+      setPlannerGuideStage('robot');
+    }, 4000);
+    return () => window.clearTimeout(robotTimer);
   }, [userId, dataReady, loadedPlanKey, plannerKey, plannerGuideStep]);
+
+  useEffect(() => {
+    if (!session?.user?.id || !dataReady || !plannerGuideStep || plannerGuideStage === 'guide') return undefined;
+    const tipTimer = window.setInterval(() => {
+      setMentorTipIndex((current) => (current + 1) % PLANNER_MENTOR_TIPS.length);
+    }, 7000);
+    return () => window.clearInterval(tipTimer);
+  }, [session?.user?.id, dataReady, plannerGuideStep, plannerGuideStage]);
 
   useEffect(() => {
     if (!userId || !session?.access_token || !isOnline) return undefined;
@@ -1709,10 +1720,14 @@ function PlannerPage() {
     setAuthBusy(true);
     savePendingAccountWelcome({ year: DEFAULT_PLAN_YEAR, provider: 'google' });
     try {
+      const launchState = getPlannerLaunchState();
+      const redirectUrl = new URL('/planner/', window.location.origin);
+      if (launchState.year) redirectUrl.searchParams.set('year', String(launchState.year));
+      if (launchState.step) redirectUrl.searchParams.set('mentorStep', launchState.step);
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/planner/`,
+          redirectTo: redirectUrl.toString(),
           skipBrowserRedirect: true
         }
       });
@@ -3368,23 +3383,22 @@ function PlannerPage() {
           </section>
         </div>
       )}
-      {session && dataReady && plannerGuideStep && plannerGuideStage === 'robot' && (
-        <button
-          type="button"
-          className="planner-mentor-robot"
-          aria-label="Open Mentor Charles guidance"
-          onClick={() => setPlannerGuideStage('guide')}
-        >
-          <img src="/mentor-charles-robot.png" alt="" />
-        </button>
-      )}
-      {session && dataReady && plannerGuideStep && plannerGuideStage === 'closed'
-        && readPlannerPreference(PLANNER_GUIDE_SEEN_KEY_PREFIX, userId)
-        && !getPlannerLaunchState().step && (
-        <button type="button" className="planner-mentor-reopen" onClick={openPlannerGuide}>
-          <img src="/mentor-charles-robot.png" alt="" />
-          <span>Ask Mentor Charles</span>
-        </button>
+      {session && dataReady && plannerGuideStep
+        && (plannerGuideStage === 'robot'
+          || (plannerGuideStage === 'closed' && readPlannerPreference(PLANNER_GUIDE_SEEN_KEY_PREFIX, userId))) && (
+        <>
+          <p className="planner-mentor-tip" role="status" aria-live="polite">
+            {PLANNER_MENTOR_TIPS[mentorTipIndex]}
+          </p>
+          <button
+            type="button"
+            className="planner-mentor-robot"
+            aria-label="Open Mentor Charles guidance"
+            onClick={openPlannerGuide}
+          >
+            <img src="/mentor-charles-robot.png" alt="" />
+          </button>
+        </>
       )}
       {session && dataReady && plannerGuideStep && plannerGuideStage === 'guide' && (
         <aside className="planner-mentor-guide" aria-label="Mentor Charles planner guidance">

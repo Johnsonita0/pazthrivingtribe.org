@@ -707,25 +707,39 @@
 @keyframes planner-onboarding-grow { from { transform: scaleY(.1); transform-origin: bottom; } to { transform: scaleY(1); transform-origin: bottom; } }
 @keyframes planner-onboarding-draw { to { stroke-dashoffset: 0; } }
 
-.planner-mentor-robot,.planner-mentor-reopen {
+.planner-mentor-robot {
   position: fixed;
-  z-index: 38;
-  right: 22px;
-  bottom: max(22px,env(safe-area-inset-bottom));
+  z-index: 39;
+  right: 18px;
+  bottom: max(82px,calc(env(safe-area-inset-bottom) + 76px));
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 70px;
-  height: 70px;
-  padding: 5px;
+  width: 50px;
+  height: 50px;
+  padding: 3px;
   border: 2px solid #d7e5dc;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 8px 25px rgba(20,63,50,.18);
 }
-.planner-mentor-robot img,.planner-mentor-reopen img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
-.planner-mentor-reopen { width: auto; height: 54px; gap: 8px; padding: 5px 14px 5px 5px; border-radius: 999px; color: var(--planner-green-dark); font-size: 11px; font-weight: 800; }
-.planner-mentor-reopen img { width: 40px; height: 40px; }
+.planner-mentor-robot img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.planner-mentor-tip {
+  position: fixed;
+  z-index: 38;
+  right: 78px;
+  bottom: max(86px,calc(env(safe-area-inset-bottom) + 80px));
+  width: min(220px,calc(100vw - 110px));
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #dce8e0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 8px 25px rgba(20,63,50,.14);
+  color: #64756a;
+  font-size: 10px;
+  line-height: 1.5;
+}
 .planner-mentor-guide {
   position: fixed;
   z-index: 39;
@@ -766,7 +780,8 @@
   .planner-onboarding-swipe { display: none; }
   .planner-onboarding-next { min-width: 112px; padding: 11px 17px; }
   .planner-mentor-guide { right: 12px; bottom: max(82px,calc(env(safe-area-inset-bottom) + 70px)); }
-  .planner-mentor-robot,.planner-mentor-reopen { right: 14px; bottom: max(14px,env(safe-area-inset-bottom)); }
+  .planner-mentor-robot { right: 14px; bottom: max(82px,calc(env(safe-area-inset-bottom) + 76px)); }
+  .planner-mentor-tip { right: 72px; bottom: max(86px,calc(env(safe-area-inset-bottom) + 80px)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
