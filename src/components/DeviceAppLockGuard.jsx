@@ -6,7 +6,6 @@ import {
   clearDeviceLockPending,
   clearDevicePinFailures,
   getDevicePinLockout,
-  hashDevicePin,
   isDeviceLockPending,
   isPlatformAuthenticatorAvailable,
   readDeviceLock,
@@ -442,8 +441,19 @@ function DeviceAppLockGuard({ session, sessionLoaded, authClient = supabase }) {
     }
     setBusy(true);
     try {
-      const pinRecord = await hashDevicePin(setupPin);
-      const config = saveDeviceLock(userId, pinRecord, lockState.config.credential);
+      const { data, error } = await authClient.auth.getSession();
+      if (error) throw error;
+      const accessToken = data.session?.access_token;
+      if (!accessToken) throw new Error('Sign in again to update your account PIN.');
+      const response = await fetch('/api/device-lock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({ action: 'sync', pin: setupPin })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'Could not update your account PIN.');
+      if (!payload.pin) throw new Error('Your account PIN could not be updated.');
+      const config = saveDeviceLock(userId, payload.pin, lockState.config.credential);
       clearDeviceLockPending(userId);
       clearDevicePinFailures(userId);
       setLockState({ config, locked: false, error: '' });
