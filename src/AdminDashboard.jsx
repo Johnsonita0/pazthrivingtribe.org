@@ -5385,7 +5385,7 @@ export default function AdminDashboard(props) {
                           onClick={() => setReleaseSettingsOpen((open) => !open)}
                           style={{ justifySelf: "start", border: "1px solid #cbd5e1", borderRadius: "8px", background: "#fff", color: "#334155", padding: "9px 12px", fontWeight: 800, cursor: "pointer" }}
                         >
-                          <i className={`fa-solid ${releaseSettingsOpen ? "fa-chevron-up" : "fa-chevron-down"}`} aria-hidden="true" /> {releaseSettingsOpen ? "Hide release settings" : "Release settings"}
+                          {releaseSettingsOpen ? "Hide release settings" : "Release settings"}
                         </button>
                         {releaseSettingsOpen && (
                           <div role="group" aria-label="Product release schedule" style={{ gridColumn: "1 / -1", overflow: "hidden", border: "1px solid #b9d7c6", borderRadius: "9px", background: "#fff" }}>
@@ -8018,7 +8018,7 @@ export default function AdminDashboard(props) {
                                 fontWeight: 700,
                               }}
                             >
-                              <i className={`fa-solid ${selectedVendor?.id === vendor.id && !selectedVendor.loading ? "fa-chevron-up" : "fa-eye"} vendor-monitor-action-icon`} aria-hidden="true" />
+                              <i className="fa-solid fa-eye vendor-monitor-action-icon" aria-hidden="true" />
                               <span className="vendor-monitor-action-label">
                               {selectedVendor?.id === vendor.id &&
                               !selectedVendor.loading

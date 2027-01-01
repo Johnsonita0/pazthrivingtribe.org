@@ -1,8 +1,8 @@
 import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { Routes, Route, Link, Navigate, useLocation, useParams, useNavigate } from 'react-router-dom';
-import { supabase } from './supabaseClient';
+import { plannerSupabase, shopSupabase, supabase, worldSupabase } from './supabaseClient';
 import DeviceAppLockGuard from './components/DeviceAppLockGuard';
-import { consumePwaOAuthReturn } from './utils/pwaOAuthReturn';
+import { getPwaAuthScope } from './utils/pwaAuthScope';
 const MaintenancePage = lazy(() => import('./pages/MaintenancePage'));
 const TeensKidsMenu = lazy(() => import('./TeensKidsMenu'));
 const ThriverRegistrationModal = lazy(() => import('./ThriverRegistrationModal'));
@@ -25,6 +25,12 @@ import CustomDropdown from './components/CustomDropdown';
 import { notifyAdminActivity } from './utils/notifyAdminActivity';
 import { getIndependenceDaySlides } from './utils/independenceDaySlides';
 import confetti from 'canvas-confetti';
+
+const pwaAuthClients = {
+  shop: shopSupabase,
+  planner: plannerSupabase,
+  world: worldSupabase
+};
 
 const getNigeriaDateInfo = () => {
   const dateParts = new Intl.DateTimeFormat('en-GB', {
@@ -88,6 +94,7 @@ const noIndexPaths = [
   '/admin',
   '/dashboard',
   '/vendor',
+  '/shop/vendor',
   '/payment/callback',
   '/feedback',
   '/birthday',
@@ -426,7 +433,7 @@ function HomeHelpModal({ context, services, session }) {
                   <small>{service.description}</small>
                 </span>
                 <span className="home-help-service-action">
-                  {service.action} <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                  {service.action}
                 </span>
               </Link>
             ))}
@@ -476,13 +483,48 @@ function AppApplication() {
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const location = useLocation();
+  const activePwaAuthScope = getPwaAuthScope(location.pathname);
+  const [pwaAuthSessions, setPwaAuthSessions] = useState({
+    shop: { session: null, loaded: false },
+    planner: { session: null, loaded: false },
+    world: { session: null, loaded: false }
+  });
+  const activePwaAuth = activePwaAuthScope ? pwaAuthSessions[activePwaAuthScope] : null;
+  const activePwaAuthClient = activePwaAuthScope ? pwaAuthClients[activePwaAuthScope] : supabase;
+
   useEffect(() => {
-    if (!session) return;
-    const returnTo = consumePwaOAuthReturn();
-    if (!returnTo) return;
-    const currentRoute = `${location.pathname}${location.search}${location.hash}`;
-    if (currentRoute !== returnTo) navigate(returnTo, { replace: true });
-  }, [location.hash, location.pathname, location.search, navigate, session]);
+    if (!activePwaAuthScope) return undefined;
+    let active = true;
+    const client = pwaAuthClients[activePwaAuthScope];
+    const setScopedSession = (sessionForApp) => {
+      if (!active) return;
+      setPwaAuthSessions((current) => ({
+        ...current,
+        [activePwaAuthScope]: { session: sessionForApp, loaded: true }
+      }));
+    };
+    const { data: { subscription } } = client.auth.onAuthStateChange((_event, sessionForApp) => {
+      setScopedSession(sessionForApp);
+    });
+
+    client.auth.getSession().then(({ data, error }) => {
+      if (error) {
+        console.error(`Could not restore the ${activePwaAuthScope} app session:`, error);
+        setScopedSession(null);
+        return;
+      }
+      setScopedSession(data.session);
+    }).catch((error) => {
+      if (!active) return;
+      console.error(`Could not restore the ${activePwaAuthScope} app session:`, error);
+      setScopedSession(null);
+    });
+
+    return () => {
+      active = false;
+      subscription?.unsubscribe();
+    };
+  }, [activePwaAuthScope]);
 
   useEffect(() => {
     const pathname = location.pathname.replace(/\/+$/, '') || '/';
@@ -575,7 +617,7 @@ function AppApplication() {
     : undefined;
   const isRegistrationRoute = ['/teens_reg', '/teens-reg'].includes(location.pathname);
   const isAdminRoute = location.pathname.startsWith('/admin') || location.pathname.startsWith('/dashboard');
-  const isVendorRoute = location.pathname === '/vendor';
+  const isVendorRoute = location.pathname === '/vendor' || location.pathname === '/shop/vendor';
   const isBirthdayRoute = location.pathname.replace(/\/+$/, '') === '/birthday';
   const isPlannerRoute = location.pathname === '/planner' || location.pathname.startsWith('/planner/');
   const isFeedbackRoute = location.pathname === '/feedback';
@@ -2520,7 +2562,7 @@ function AppApplication() {
   ];
   const shopHelpServices = [
     { title: 'Browse books & resources', description: 'Explore books, ebooks, and practical workbooks.', path: '/shop', icon: 'fa-solid fa-book-open', action: 'Browse shop' },
-    { title: 'Become a vendor', description: 'Share your books and products with our community.', path: '/vendor', icon: 'fa-solid fa-store', action: 'Sell with PAZ' },
+    { title: 'Become a vendor', description: 'Share your books and products with our community.', path: '/shop/vendor', icon: 'fa-solid fa-store', action: 'Sell with PAZ' },
     { title: 'Talk & Thrive', description: 'Looking for coaching or counselling instead?', path: '/care-counseling', icon: 'fa-solid fa-hand-holding-heart', action: 'Explore support' }
   ];
   const bookingHelpServices = [
@@ -2532,7 +2574,12 @@ function AppApplication() {
   if (isPlannerRoute) {
     return (
       <>
-        <DeviceAppLockGuard key={session?.user?.id || 'signed-out'} session={session} sessionLoaded={!loading} />
+        <DeviceAppLockGuard
+          key={`${activePwaAuthScope || 'main'}:${activePwaAuth?.session?.user?.id || 'signed-out'}`}
+          session={activePwaAuth?.session || null}
+          sessionLoaded={Boolean(activePwaAuth?.loaded)}
+          authClient={activePwaAuthClient}
+        />
         <Suspense
           fallback={(
             <div
@@ -2600,7 +2647,12 @@ function AppApplication() {
 
   return (
     <>
-      <DeviceAppLockGuard key={session?.user?.id || 'signed-out'} session={session} sessionLoaded={!loading} />
+      <DeviceAppLockGuard
+        key={`${activePwaAuthScope || 'main'}:${activePwaAuth?.session?.user?.id || 'signed-out'}`}
+        session={activePwaAuth?.session || null}
+        sessionLoaded={Boolean(activePwaAuth?.loaded)}
+        authClient={activePwaAuthClient}
+      />
       <style>{`
         :root {
           --bg-main: #f9fdfb;
@@ -4955,9 +5007,9 @@ function AppApplication() {
           bottom: 20px;
           z-index: 12000;
           display: flex;
-          width: min(410px, calc(100vw - 32px));
-          flex-direction: column;
-          align-items: flex-end;
+          width: min(520px, calc(100vw - 32px));
+          flex-direction: row-reverse;
+          align-items: center;
           gap: 10px;
           pointer-events: none;
         }
@@ -4965,7 +5017,8 @@ function AppApplication() {
         .home-help-bubble {
           position: relative;
           box-sizing: border-box;
-          width: 100%;
+          flex: 1 1 auto;
+          min-width: 0;
           padding: 1rem 1.1rem;
           border: 1px solid #dcebe3;
           border-radius: 18px;
@@ -5002,6 +5055,7 @@ function AppApplication() {
           display: block;
           width: 96px;
           height: 96px;
+          flex: 0 0 96px;
           object-fit: contain;
           filter: drop-shadow(0 6px 14px rgba(0, 74, 190, 0.22));
           pointer-events: none;
@@ -5091,9 +5145,9 @@ function AppApplication() {
           white-space: nowrap;
         }
         @media (max-width: 620px) {
-          .home-help-guide { right: 12px; bottom: 12px; width: min(360px, calc(100vw - 24px)); }
+          .home-help-guide { right: 12px; bottom: 12px; width: min(480px, calc(100vw - 24px)); gap: 8px; }
           .home-help-guide-booking { bottom: 78px; }
-          .home-help-robot { width: 80px; height: 80px; }
+          .home-help-robot { width: 70px; height: 70px; flex-basis: 70px; }
           .home-help-bubble { padding: 0.85rem; border-radius: 16px; }
           .home-help-greeting { padding-right: 2.5rem; }
           .home-help-guide .home-help-dismiss-next { top: 0.55rem; right: 0.55rem; }
@@ -5182,7 +5236,7 @@ function AppApplication() {
             onClick={scrollToTop}
             aria-label="Back to top"
           >
-            <i className="fa-solid fa-arrow-up"></i>
+            Top
           </button>
         )}
 
@@ -5205,7 +5259,7 @@ function AppApplication() {
                   <i className="fa-solid fa-user-plus" aria-hidden="true"></i>
                   <span>Apply</span>
                 </Link>
-                <Link to={withIndependencePreview('/vendor')} className="nav-cta-link vendor-nav-link" style={independenceNavStyle} onClick={() => setNavOpen(false)} aria-label="Register as a vendor" title="Register as a vendor">
+                <Link to={withIndependencePreview('/shop/vendor')} className="nav-cta-link vendor-nav-link" style={independenceNavStyle} onClick={() => setNavOpen(false)} aria-label="Register as a vendor" title="Register as a vendor">
                   <i className="fa-solid fa-store" aria-hidden="true"></i>
                   <span>Vendor</span>
                 </Link>
@@ -5332,7 +5386,7 @@ function AppApplication() {
                                   onClick={() => navigate(actionPath)}
                                 >
                                   {actionLabel}
-                                  <i className={actionIcon}></i>
+                                  {!actionIcon.includes('fa-arrow-') && <i className={actionIcon}></i>}
                                 </button>
                               </div>}
                             </div>
@@ -5343,7 +5397,7 @@ function AppApplication() {
                                 aria-label="Previous slide"
                                 onClick={() => setCurrentHomeSlide((prev) => (prev - 1 + homeSlides.length) % homeSlides.length)}
                               >
-                                <i className="fa-solid fa-chevron-left"></i>
+                                Prev
                               </button>
                               <button
                                 type="button"
@@ -5351,7 +5405,7 @@ function AppApplication() {
                                 aria-label="Next slide"
                                 onClick={() => setCurrentHomeSlide((prev) => (prev + 1) % homeSlides.length)}
                               >
-                                <i className="fa-solid fa-chevron-right"></i>
+                                Next
                               </button>
                             </div>
                           </div>
@@ -5414,7 +5468,7 @@ function AppApplication() {
                           aria-label="Previous Teachable Moments video"
                           title="Previous video"
                         >
-                          <i className="fa-solid fa-chevron-left"></i>
+                          Prev
                         </button>
                         <span>{youtubeVideos.length ? `${activeYoutubeIndex + 1} / ${youtubeVideos.length}` : '1 / 1'}</span>
                         <button
@@ -5424,7 +5478,7 @@ function AppApplication() {
                           aria-label="Next Teachable Moments video"
                           title="Next video"
                         >
-                          <i className="fa-solid fa-chevron-right"></i>
+                          Next
                         </button>
                       </div>
                     </div>
@@ -5523,7 +5577,7 @@ function AppApplication() {
                           <p className="review-text">{slide.text.length > 280 ? slide.text.substring(0, 280) + '...' : slide.text}</p>
                           {slide.text.length > 280 && (
                             <button className="read-more-btn" onClick={() => setSelectedReview(slide)}>
-                              Read More <i className="fa-solid fa-arrow-right" style={{ fontSize: '0.75rem', marginLeft: '0.4rem' }}></i>
+                              Read More
                             </button>
                           )}
                           <div className="testimonial-author">{slide.title}</div>
@@ -5540,7 +5594,7 @@ function AppApplication() {
 
                     <div className="banner-controls">
                       <button className="banner-arrow banner-arrow-prev" onClick={handlePrevReview} aria-label="Previous review">
-                        <i className="fa-solid fa-chevron-left"></i>
+                        Prev
                       </button>
                       <div className="banner-dots-wrapper">
                         {promoSlides.map((_, i) => (
@@ -5548,7 +5602,7 @@ function AppApplication() {
                         ))}
                       </div>
                       <button className="banner-arrow banner-arrow-next" onClick={handleNextReview} aria-label="Next review">
-                        <i className="fa-solid fa-chevron-right"></i>
+                        Next
                       </button>
                     </div>
                   </div>
@@ -5647,10 +5701,10 @@ function AppApplication() {
                                 </div>
                                 <div className="testimonial-controls">
                                   <button className="banner-arrow" onClick={handlePrevReview} aria-label="Previous review">
-                                    <i className="fa-solid fa-chevron-left"></i>
+                                    Prev
                                   </button>
                                   <button className="banner-arrow" onClick={handleNextReview} aria-label="Next review">
-                                    <i className="fa-solid fa-chevron-right"></i>
+                                    Next
                                   </button>
                                 </div>
                               </div>
@@ -5729,9 +5783,6 @@ function AppApplication() {
                             onClick={() => setExpandedFaqIndex(expandedFaqIndex === index ? -1 : index)}
                           >
                             <span className="faq-question-text">{item.question}</span>
-                            <span className="faq-toggle-icon">
-                              <i className="fa-solid fa-chevron-down"></i>
-                            </span>
                           </button>
                           {expandedFaqIndex === index && (
                             <div className="faq-answer-content">
@@ -5744,7 +5795,7 @@ function AppApplication() {
 
                     <div className="faq-cta-footer">
                       <p>Didn't find your answer?</p>
-                      <a href="#contact" className="faq-contact-link">Contact us directly →</a>
+                      <a href="#contact" className="faq-contact-link">Contact us directly</a>
                     </div>
                   </div>
                 </section>
@@ -5766,9 +5817,10 @@ function AppApplication() {
           <Route path="/masterclass" element={<MasterclassPage />} />
           <Route path="/feedback" element={<FeedbackPage />} />
           <Route path="/store/*" element={<Navigate to="/shop" replace />} />
+          <Route path="/shop/vendor" element={<VendorDashboard />} />
           <Route path="/shop" element={<div className="public-website-container shop-page-shell" style={{ paddingTop: '72px' }}><ShopPage onOrderSubmitted={setShopOrders} paystackPublicKey={paystackPublicKey} storeProducts={storeProducts} storeBankAccount={storeBankAccount} isIndependenceDay={isIndependenceDay} independenceAnniversary={independenceAnniversary} isIndependencePreview={isIndependencePreview} /></div>} />
           <Route path="/shop/:productName" element={<div className="public-website-container shop-page-shell" style={{ paddingTop: '72px' }}><ShopPage onOrderSubmitted={setShopOrders} paystackPublicKey={paystackPublicKey} storeProducts={storeProducts} storeBankAccount={storeBankAccount} isIndependenceDay={isIndependenceDay} independenceAnniversary={independenceAnniversary} isIndependencePreview={isIndependencePreview} /></div>} />
-          <Route path="/vendor" element={<VendorDashboard />} />
+          <Route path="/vendor" element={<Navigate to={{ pathname: '/shop/vendor', search: location.search, hash: location.hash }} replace />} />
           <Route path="/payment/callback" element={<PaystackCallbackPage />} />
           <Route path="/care-counseling" element={<CareCounselingPage />} />
           <Route path="/services/family" element={<ComingSoonPage title="Thriving Parents" description="Empowering parents with tools and wisdom" />} />
@@ -6369,7 +6421,7 @@ function ServicePageWrapper({ services, programs, onIntakeSubmit }) {
               aria-label="Previous slide"
               onClick={() => setActiveSlideIndex((prev) => (prev - 1 + subPageBannerSlides.length) % subPageBannerSlides.length)}
             >
-              <i className="fa-solid fa-chevron-left"></i>
+              Prev
             </button>
             {subPageBannerSlides.map((_, index) => (
               <button
@@ -6386,7 +6438,7 @@ function ServicePageWrapper({ services, programs, onIntakeSubmit }) {
               aria-label="Next slide"
               onClick={() => setActiveSlideIndex((prev) => (prev + 1) % subPageBannerSlides.length)}
             >
-              <i className="fa-solid fa-chevron-right"></i>
+              Next
             </button>
           </div>
         </div>
@@ -6927,7 +6979,7 @@ function CareCounselingPage() {
               className="service-banner-btn"
               onClick={() => setActiveCounselingSlide((prev) => (prev - 1 + counselingHeroSlides.length) % counselingHeroSlides.length)}
             >
-              <i className="fa-solid fa-chevron-left"></i>
+              Prev
             </button>
             {counselingHeroSlides.map((_, index) => (
               <button
@@ -6943,7 +6995,7 @@ function CareCounselingPage() {
               className="service-banner-btn"
               onClick={() => setActiveCounselingSlide((prev) => (prev + 1) % counselingHeroSlides.length)}
             >
-              <i className="fa-solid fa-chevron-right"></i>
+              Next
             </button>
           </div>
         </div>
@@ -7022,7 +7074,7 @@ function CareCounselingPage() {
                     className="care-focus-btn"
                     onClick={() => setActiveCareFocusIndex((prev) => (prev - 1 + careFocusSlides.length) % careFocusSlides.length)}
                   >
-                    <i className="fa-solid fa-chevron-left"></i>
+                    Prev
                   </button>
                   {careFocusSlides.map((slide, index) => (
                     <button
@@ -7038,7 +7090,7 @@ function CareCounselingPage() {
                     className="care-focus-btn"
                     onClick={() => setActiveCareFocusIndex((prev) => (prev + 1) % careFocusSlides.length)}
                   >
-                    <i className="fa-solid fa-chevron-right"></i>
+                    Next
                   </button>
                 </div>
               </div>

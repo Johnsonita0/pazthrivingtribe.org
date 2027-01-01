@@ -819,7 +819,7 @@ export default function StorePage({ isIndependenceDay = false, independenceAnniv
                   <p>{activeIndependenceSlide.tagline}</p>
                   <div className="independence-story-actions">
                     <button type="button" className="independence-story-arrow" aria-label="Previous history slide" onClick={() => setActiveIndependenceSlideIndex((current) => (current - 1 + independenceSlideCount) % independenceSlideCount)}>
-                      <i className="fa-solid fa-chevron-left" aria-hidden="true"></i>
+                      Prev
                     </button>
                     <div className="independence-story-dots" aria-label="Choose a history slide">
                       {independenceSlides.map((slide, index) => (
@@ -827,7 +827,7 @@ export default function StorePage({ isIndependenceDay = false, independenceAnniv
                       ))}
                     </div>
                     <button type="button" className="independence-story-arrow" aria-label="Next history slide" onClick={() => setActiveIndependenceSlideIndex((current) => (current + 1) % independenceSlideCount)}>
-                      <i className="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                      Next
                     </button>
                     <button type="button" className="independence-story-cta" onClick={() => navigate(isIndependencePreview ? '/shop?independencePreview=1' : '/shop')}>Explore the shop</button>
                   </div>
@@ -1036,13 +1036,13 @@ export default function StorePage({ isIndependenceDay = false, independenceAnniv
             <div className="store-hero-controls">
               <div className="store-hero-controls-left" aria-label="Previous slide controls">
                 <button type="button" className="store-hero-nav-btn" aria-label="Previous slide" onClick={showPreviousProduct}>
-                  <i className="fa-solid fa-chevron-left"></i>
+                  Prev
                 </button>
               </div>
 
               <div className="store-hero-controls-right" aria-label="Next slide controls">
                 <button type="button" className="store-hero-nav-btn" aria-label="Next slide" onClick={showNextProduct}>
-                  <i className="fa-solid fa-chevron-right"></i>
+                  Next
                 </button>
               </div>
 

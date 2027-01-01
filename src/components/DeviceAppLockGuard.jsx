@@ -110,12 +110,14 @@ const getInitialState = (userId) => {
   }
 };
 
-function DeviceAppLockGuard({ session, sessionLoaded }) {
+function DeviceAppLockGuard({ session, sessionLoaded, authClient = supabase }) {
   const location = useLocation();
   const user = session?.user;
   const userId = user?.id || '';
   const isProtectedRoute = protectedPath(location.pathname);
   const [lockState, setLockState] = useState(() => getInitialState(userId));
+  const [lockStateUserId, setLockStateUserId] = useState(userId);
+  const [unlockMethod, setUnlockMethod] = useState('biometric');
   const [canUseBiometrics, setCanUseBiometrics] = useState(false);
   const [biometricCapabilityChecked, setBiometricCapabilityChecked] = useState(false);
   const [useBiometrics, setUseBiometrics] = useState(true);
@@ -125,6 +127,16 @@ function DeviceAppLockGuard({ session, sessionLoaded }) {
   const [legacyPinVerified, setLegacyPinVerified] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+
+  useEffect(() => {
+    const nextLockState = getInitialState(userId);
+    setLockState(nextLockState);
+    setLockStateUserId(userId);
+    setUnlockMethod(nextLockState.config?.credential ? 'biometric' : 'pin');
+    setUnlockPin('');
+    setLegacyPinVerified(false);
+    setActionError('');
+  }, [userId]);
 
   useEffect(() => {
     if (!sessionLoaded) return;
@@ -338,7 +350,7 @@ function DeviceAppLockGuard({ session, sessionLoaded }) {
     setBusy(true);
     setActionError('');
     try {
-      const { error } = await supabase.auth.signOut();
+      const { error } = await authClient.auth.signOut();
       if (error) throw error;
     } catch (error) {
       setActionError(error.message || 'Could not sign out. Please try again.');
@@ -347,9 +359,10 @@ function DeviceAppLockGuard({ session, sessionLoaded }) {
     }
   };
 
-  const shouldShowSetup = Boolean(userId && sessionLoaded && isProtectedRoute && !lockState.config && !lockState.error);
-  const shouldShowUnlock = Boolean(userId && sessionLoaded && lockState.config && lockState.locked);
-  const shouldShowError = Boolean(userId && sessionLoaded && lockState.error);
+  const lockStateReady = lockStateUserId === userId;
+  const shouldShowSetup = Boolean(userId && sessionLoaded && isProtectedRoute && lockStateReady && !lockState.config && !lockState.error);
+  const shouldShowUnlock = Boolean(userId && sessionLoaded && isProtectedRoute && lockStateReady && lockState.config && lockState.locked);
+  const shouldShowError = Boolean(userId && sessionLoaded && isProtectedRoute && lockStateReady && lockState.error);
 
   if (!shouldShowSetup && !shouldShowUnlock && !shouldShowError) return null;
 
@@ -405,27 +418,41 @@ function DeviceAppLockGuard({ session, sessionLoaded }) {
               <>
                 <h1 id="device-lock-title">Welcome back</h1>
                 <p>Unlock your PAZ account to continue.</p>
-                {lockState.config.credential && (
-                  <button className="device-app-lock-primary" type="button" onClick={handleBiometricUnlock} disabled={busy}>
-                    {busy ? 'Verifying...' : 'Unlock with fingerprint or face'}
-                  </button>
+                {lockState.config.credential && unlockMethod === 'biometric' ? (
+                  <>
+                    {actionError && <p className="device-app-lock-error" role="alert">{actionError}</p>}
+                    <button className="device-app-lock-primary" type="button" onClick={handleBiometricUnlock} disabled={busy}>
+                      {busy ? 'Verifying...' : 'Unlock with fingerprint or face'}
+                    </button>
+                    <button className="device-app-lock-secondary" type="button" onClick={() => { setUnlockMethod('pin'); setActionError(''); }}>
+                      Use PIN instead
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <form className="device-app-lock-form" onSubmit={handlePinUnlock}>
+                      <DevicePinInput
+                        label={lockState.config.pin.pinLength === DEVICE_PIN_LENGTH ? 'Use your 4-digit PIN' : 'Enter your existing 6–12 digit PIN'}
+                        value={unlockPin}
+                        onChange={setUnlockPin}
+                        disabled={busy}
+                        digitCount={lockState.config.pin.pinLength === DEVICE_PIN_LENGTH ? DEVICE_PIN_LENGTH : 12}
+                      />
+                      {lockState.config.pin.pinLength !== DEVICE_PIN_LENGTH ? (
+                        <p className="device-app-lock-hint">After verifying your existing PIN, you’ll set a new 4-digit PIN. Biometric unlock remains enabled.</p>
+                      ) : null}
+                      {actionError && <p className="device-app-lock-error" role="alert">{actionError}</p>}
+                      <button className="device-app-lock-primary" type="submit" disabled={busy}>
+                        {busy ? 'Checking...' : lockState.config.pin.pinLength === DEVICE_PIN_LENGTH ? 'Unlock with PIN' : 'Verify existing PIN'}
+                      </button>
+                    </form>
+                    {lockState.config.credential && (
+                      <button className="device-app-lock-secondary" type="button" onClick={() => { setUnlockMethod('biometric'); setActionError(''); }}>
+                        Use fingerprint or face instead
+                      </button>
+                    )}
+                  </>
                 )}
-                <form className="device-app-lock-form" onSubmit={handlePinUnlock}>
-                  <DevicePinInput
-                    label={lockState.config.pin.pinLength === DEVICE_PIN_LENGTH ? 'Use your 4-digit PIN' : 'Enter your existing 6–12 digit PIN'}
-                    value={unlockPin}
-                    onChange={setUnlockPin}
-                    disabled={busy}
-                    digitCount={lockState.config.pin.pinLength === DEVICE_PIN_LENGTH ? DEVICE_PIN_LENGTH : 12}
-                  />
-                  {lockState.config.pin.pinLength !== DEVICE_PIN_LENGTH ? (
-                    <p className="device-app-lock-hint">After verifying your existing PIN, you’ll set a new 4-digit PIN. Biometric unlock remains enabled.</p>
-                  ) : null}
-                  {actionError && <p className="device-app-lock-error" role="alert">{actionError}</p>}
-                  <button className="device-app-lock-primary" type="submit" disabled={busy}>
-                    {busy ? 'Checking...' : lockState.config.pin.pinLength === DEVICE_PIN_LENGTH ? 'Unlock with PIN' : 'Verify existing PIN'}
-                  </button>
-                </form>
               </>
             )}
             <button className="device-app-lock-secondary" type="button" onClick={handleSignOut} disabled={busy}>Sign out</button>

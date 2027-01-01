@@ -2,8 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import confetti from 'canvas-confetti';
 import { getCountries, getCountryCallingCode, isValidPhoneNumber, parsePhoneNumberFromString } from 'libphonenumber-js';
-import { isSupabaseStub, setWebAuthRememberMe, supabase } from '../supabaseClient';
-import { clearPwaOAuthReturn, rememberPwaOAuthReturn } from '../utils/pwaOAuthReturn';
+import { isSupabaseStub, setShopAuthRememberMe, shopSupabase } from '../supabaseClient';
 import ProductCover, { resolveProductCover } from '../components/ProductCover';
 import ProductChat from '../components/ProductChat';
 import LegalDocumentModal from '../components/LegalDocumentModal';
@@ -170,9 +169,9 @@ const getShopServiceWorkerRegistration = async () => {
   return registration.active ? registration : navigator.serviceWorker.ready;
 };
 const promotionalSlides = [
-  { eyebrow: 'PAZ Marketplace', title: 'Publish your books and earn from every sale.', action: 'Register as a vendor', url: '/vendor' },
-  { eyebrow: 'Reach more readers', title: 'Put your guides, ebooks, and workbooks in front of a growing community.', action: 'Join as a vendor', url: '/vendor' },
-  { eyebrow: 'Verified vendor network', title: 'Build trust with a professional storefront and secure product delivery.', action: 'Become a vendor', url: '/vendor' }
+  { eyebrow: 'PAZ Marketplace', title: 'Publish your books and earn from every sale.', action: 'Register as a vendor', url: '/shop/vendor' },
+  { eyebrow: 'Reach more readers', title: 'Put your guides, ebooks, and workbooks in front of a growing community.', action: 'Join as a vendor', url: '/shop/vendor' },
+  { eyebrow: 'Verified vendor network', title: 'Build trust with a professional storefront and secure product delivery.', action: 'Become a vendor', url: '/shop/vendor' }
 ];
 const independenceBookPromotion = {
   eyebrow: 'Nigeria Independence Day · New release',
@@ -618,6 +617,9 @@ const promotionalProductUrl = (value) => {
     if (parsedUrl.pathname === '/shop' || parsedUrl.pathname.startsWith('/shop/')) {
       return `${parsedUrl.pathname}${parsedUrl.search}${parsedUrl.hash}`;
     }
+    if (parsedUrl.origin === window.location.origin && parsedUrl.pathname === '/vendor') {
+      return `/shop/vendor${parsedUrl.search}${parsedUrl.hash}`;
+    }
     if (/^https?:/i.test(rawValue)) return rawValue;
   } catch {
   }
@@ -814,7 +816,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   const [shopAuthConfirmPassword, setShopAuthConfirmPassword] = useState('');
   const [shopAuthPasswordVisible, setShopAuthPasswordVisible] = useState(false);
   const [shopAuthConfirmPasswordVisible, setShopAuthConfirmPasswordVisible] = useState(false);
-  const [shopAuthRemember, setShopAuthRemember] = useState(false);
+  const [shopAuthRemember, setShopAuthRemember] = useState(true);
   const [shopAuthConsent, setShopAuthConsent] = useState(false);
   const [shopLegalPolicy, setShopLegalPolicy] = useState(null);
   const [shopAuthBusy, setShopAuthBusy] = useState(false);
@@ -910,6 +912,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     return () => {
       window.removeEventListener('beforeinstallprompt', handleInstallPrompt);
       window.removeEventListener('appinstalled', handleInstalled);
+      displayMode?.removeEventListener?.('change', handleDisplayModeChange);
     };
   }, []);
 
@@ -971,7 +974,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   const saveShopAccountMetadata = useCallback(async (updates) => {
     const user = shopAuthSession?.user;
     if (!user) return;
-    const { data, error } = await supabase.auth.updateUser({
+    const { data, error } = await shopSupabase.auth.updateUser({
       data: { ...user.user_metadata, ...updates },
     });
     if (error) throw error;
@@ -1042,12 +1045,12 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
 
   useEffect(() => {
     let active = true;
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = shopSupabase.auth.onAuthStateChange((_event, session) => {
       setShopAuthSession(session);
       setShopAuthSessionLoaded(true);
     });
 
-    supabase.auth.getSession().then(({ data, error }) => {
+    shopSupabase.auth.getSession().then(({ data, error }) => {
       if (!active) return;
       if (error) {
         console.error('Could not load the shop customer session:', error);
@@ -1098,7 +1101,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       setShopAuthProfile(null);
       return () => { active = false; };
     }
-    supabase.from('customer_profiles')
+    shopSupabase.from('customer_profiles')
       .select('first_name,last_name,full_name,email,phone,avatar_url,delivery_address')
       .eq('id', shopAuthSession.user.id)
       .maybeSingle()
@@ -1131,7 +1134,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     setShopAccountDataError('');
     const loadData = async () => {
       if (shopAccountPage === 'orders') {
-        const queryOrders = () => supabase.from('shop_orders')
+        const queryOrders = () => shopSupabase.from('shop_orders')
           .select('id,order_number,total,currency,status,tracking_status,tracking_number,estimated_delivery_at,tracking_updated_at,created_at,shop_order_items(title,quantity)')
           .order('created_at', { ascending: false })
           .limit(50);
@@ -1145,7 +1148,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
         if (byEmail.error) throw byEmail.error;
         if (active) setShopOrders([...new Map([...(byCustomer.data || []), ...(byEmail.data || [])].map((order) => [order.id, order])).values()]);
       } else if (shopAccountPage === 'messages') {
-        const { data, error } = await supabase.auth.getSession();
+        const { data, error } = await shopSupabase.auth.getSession();
         if (error) throw error;
         if (!data.session?.access_token) throw new Error('Sign in again to view your messages.');
         const response = await fetch('/api/product-chat', {
@@ -1157,7 +1160,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
         if (!response.ok) throw new Error(payload.error || 'Messages could not be loaded.');
         if (active) setShopConversations(Array.isArray(payload.data) ? payload.data : []);
       } else {
-        const { data, error } = await supabase.auth.getSession();
+        const { data, error } = await shopSupabase.auth.getSession();
         if (error) throw error;
         if (!data.session?.access_token) throw new Error('Sign in again to view your notifications.');
         const response = await fetch('/api/customer-notifications', {
@@ -1186,7 +1189,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     setShopOrderTrackingError('');
     setShopOrderTrackingEvents([]);
     try {
-      const { data, error } = await supabase.from('shop_order_tracking_events')
+      const { data, error } = await shopSupabase.from('shop_order_tracking_events')
         .select('id,status,note,created_at')
         .eq('order_id', orderId)
         .order('created_at', { ascending: true });
@@ -1283,7 +1286,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
 
   useEffect(() => {
     let active = true;
-    supabase.from('promotional_ads').select('id,eyebrow,headline,product_url,action_label,vendor_name,is_platform_ad').in('status', ['approved', 'published']).order('created_at', { ascending: false }).limit(12)
+    shopSupabase.from('promotional_ads').select('id,eyebrow,headline,product_url,action_label,vendor_name,is_platform_ad').in('status', ['approved', 'published']).order('created_at', { ascending: false }).limit(12)
       .then(({ data }) => {
         if (active && Array.isArray(data) && data.length) {
           const loadedAds = data.map((ad) => ({ eyebrow: ad.vendor_name ? `Vendor: ${ad.vendor_name}` : (ad.eyebrow || 'PAZ Marketplace'), title: ad.headline, action: ad.action_label || 'View product', url: promotionalProductUrl(ad.product_url), isPlatformAd: Boolean(ad.is_platform_ad) }));
@@ -1326,7 +1329,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     if (!selectedProduct?.id) return undefined;
     let active = true;
     setProductReviews([]);
-    supabase.from('product_ratings').select('id,reviewer_name,reviewer_email,rating,comment,created_at').eq('product_id', String(selectedProduct.id)).order('created_at', { ascending: false }).limit(100)
+    shopSupabase.from('product_ratings').select('id,reviewer_name,reviewer_email,rating,comment,created_at').eq('product_id', String(selectedProduct.id)).order('created_at', { ascending: false }).limit(100)
       .then(({ data, error }) => {
         if (!active || error || !Array.isArray(data)) return;
         setProductReviews(data);
@@ -1350,7 +1353,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
         const productIdBatch = productIds.slice(productIndex, productIndex + 100);
         let offset = 0;
         while (true) {
-          const { data, error } = await supabase
+          const { data, error } = await shopSupabase
             .from('product_ratings')
             .select('product_id,rating')
             .in('product_id', productIdBatch)
@@ -1431,7 +1434,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       return;
     }
     setRatingSubmitting(true);
-    const { data, error } = await supabase.from('product_ratings').insert({
+    const { data, error } = await shopSupabase.from('product_ratings').insert({
       product_id: String(selectedProduct.id),
       reviewer_name: ratingForm.reviewerName.trim(),
       reviewer_email: ratingForm.reviewerEmail.trim() || null,
@@ -1500,7 +1503,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
         return;
       }
 
-      const { data, error } = await supabase
+      const { data, error } = await shopSupabase
         .from('store_products')
         .select('*')
         .order('created_at', { ascending: false });
@@ -2027,7 +2030,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
           contentType: paymentProofFile.type || 'application/octet-stream'
         };
 
-        const { data: uploadData, error: uploadError } = await supabase
+        const { data: uploadData, error: uploadError } = await shopSupabase
           .storage
           .from('prof-upload')
           .upload(safeFileName, paymentProofFile, uploadPayload);
@@ -2036,12 +2039,12 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
           console.warn('Payment proof upload failed:', uploadError);
         } else {
           paymentProofPath = uploadData?.path || safeFileName;
-          const { data: publicUrlData } = supabase.storage.from('prof-upload').getPublicUrl(paymentProofPath);
+          const { data: publicUrlData } = shopSupabase.storage.from('prof-upload').getPublicUrl(paymentProofPath);
           paymentProofUrl = publicUrlData?.publicUrl || paymentProof || null;
         }
       }
 
-      const { data: insertedOrder, error: orderError } = await supabase
+      const { data: insertedOrder, error: orderError } = await shopSupabase
         .from('shop_orders')
         .insert([
           {
@@ -2078,7 +2081,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       }));
 
       if (itemsPayload.length > 0) {
-        const { error: itemError } = await supabase.from('shop_order_items').insert(itemsPayload);
+        const { error: itemError } = await shopSupabase.from('shop_order_items').insert(itemsPayload);
         if (itemError) {
           console.warn('Order item persistence to Supabase failed:', itemError);
         }
@@ -2115,7 +2118,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
         : 'jpg';
       const safeFileName = `orders/${order.orderNumber || 'proof'}-proof-${Date.now()}.${fileExtension}`;
 
-      const { data: uploadData, error: uploadError } = await supabase
+      const { data: uploadData, error: uploadError } = await shopSupabase
         .storage
         .from('prof-upload')
         .upload(safeFileName, paymentProofFile, {
@@ -2127,10 +2130,10 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
         throw uploadError;
       }
 
-      const { data: publicUrlData } = supabase.storage.from('prof-upload').getPublicUrl(uploadData?.path || safeFileName);
+      const { data: publicUrlData } = shopSupabase.storage.from('prof-upload').getPublicUrl(uploadData?.path || safeFileName);
       const paymentProofUrl = publicUrlData?.publicUrl || paymentProof || null;
 
-      const { error: updateError } = await supabase
+      const { error: updateError } = await shopSupabase
         .from('shop_orders')
         .update({
           payment_proof_path: uploadData?.path || safeFileName,
@@ -2395,21 +2398,25 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   const submitShopAuth = async (event) => {
     event.preventDefault();
     setShopAuthBusy(true);
+    setShopAuthAction('account');
     setShopAuthError('');
     setShopAuthNotice('');
     try {
       if (isSupabaseStub) throw new Error('Customer accounts are unavailable because Supabase is not configured.');
+      if (shopAuthMode === 'signUp' && shopAuthPassword.length < 12) {
+        throw new Error('Use a password with at least 12 characters.');
+      }
       if (shopAuthMode === 'signUp' && shopAuthPassword !== shopAuthConfirmPassword) {
         throw new Error('Your passwords do not match.');
       }
       if (shopAuthMode === 'signUp' && !shopAuthConsent) {
         throw new Error('Please agree to the System Terms and acknowledge the Privacy Policy before creating an account.');
       }
-      setWebAuthRememberMe(shopAuthRemember);
+      setShopAuthRememberMe(shopAuthRemember);
       const identifier = shopAuthEmail.trim();
       const isPhone = !identifier.includes('@');
       if (shopAuthMode === 'signUp') {
-        const { data, error } = await supabase.auth.signUp({
+        const { data, error } = await shopSupabase.auth.signUp({
           ...(isPhone ? { phone: identifier.replace(/[\s()-]/g, '') } : { email: identifier.toLowerCase() }),
           password: shopAuthPassword,
           options: {
@@ -2440,7 +2447,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
         const credentials = isPhone
           ? { phone: identifier.replace(/[\s()-]/g, ''), password: shopAuthPassword }
           : { email: identifier.toLowerCase(), password: shopAuthPassword };
-        const { data, error } = await supabase.auth.signInWithPassword(credentials);
+        const { data, error } = await shopSupabase.auth.signInWithPassword(credentials);
         if (error) throw error;
         if (!data.session) throw new Error('Sign-in did not return an active session. Please try again.');
         setShopAccountOpen(false);
@@ -2473,7 +2480,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     setShopAuthAction('reset');
     try {
       const redirectTo = new URL('/shop', window.location.origin).toString();
-      const { error } = await supabase.auth.resetPasswordForEmail(shopAuthEmail.trim().toLowerCase(), { redirectTo });
+      const { error } = await shopSupabase.auth.resetPasswordForEmail(shopAuthEmail.trim().toLowerCase(), { redirectTo });
       if (error) throw error;
       setShopAuthNotice('If an account exists for that email, a password reset link is on its way.');
     } catch (error) {
@@ -2488,7 +2495,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     setShopAuthAction('signOut');
     setShopAuthError('');
     try {
-      const { error } = await supabase.auth.signOut();
+      const { error } = await shopSupabase.auth.signOut();
       if (error) throw error;
       setShopAccountOpen(false);
       setShopAccountPage(null);
@@ -2514,9 +2521,8 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       if (shopAuthMode === 'signUp' && !shopAuthConsent) {
         throw new Error('Please agree to the System Terms and acknowledge the Privacy Policy before creating an account.');
       }
-      rememberPwaOAuthReturn(new URL('/shop/', window.location.origin).toString());
-      setWebAuthRememberMe(shopAuthRemember);
-      const { data, error } = await supabase.auth.signInWithOAuth({
+      setShopAuthRememberMe(shopAuthRemember);
+      const { data, error } = await shopSupabase.auth.signInWithOAuth({
         provider,
         options: {
           redirectTo: new URL('/shop/', window.location.origin).toString(),
@@ -2527,7 +2533,6 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       if (!data.url) throw new Error(`${provider} sign-in could not be started.`);
       window.location.assign(data.url);
     } catch (error) {
-      clearPwaOAuthReturn();
       setShopAuthError(error?.message || `${provider} sign-in could not be completed.`);
       setShopAuthBusy(false);
       setShopAuthAction('');
@@ -2535,7 +2540,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   };
   const openShopAccountPage = useCallback((page) => {
     if (page === 'vendor') {
-      navigate('/vendor?mentor=1');
+      navigate('/shop/vendor?mentor=1');
       return;
     }
     setShopAccountPage(page);
@@ -2643,7 +2648,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     if (!shopAuthSession?.user) return;
     setShopAccountDataError('');
     try {
-      const { data, error } = await supabase.auth.getSession();
+      const { data, error } = await shopSupabase.auth.getSession();
       if (error) throw error;
       if (!data.session?.access_token) throw new Error('Sign in again to view your notifications.');
       const response = await fetch('/api/customer-notifications', {
@@ -2661,7 +2666,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   const markShopNotificationRead = async (notification) => {
     if (!shopAuthSession?.user || notification.read_at) return;
     try {
-      const { data, error } = await supabase.auth.getSession();
+      const { data, error } = await shopSupabase.auth.getSession();
       if (error) throw error;
       if (!data.session?.access_token) throw new Error('Sign in again to update your notifications.');
       const response = await fetch('/api/customer-notifications', {
@@ -2689,7 +2694,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     setShopAccountDataBusy(true);
     setShopAddressNotice('');
     try {
-      const { error } = await supabase.from('customer_profiles').upsert({
+      const { error } = await shopSupabase.from('customer_profiles').upsert({
         id: shopUser.id,
         email: shopUser.email || null,
         full_name: shopAddress.fullName.trim(),

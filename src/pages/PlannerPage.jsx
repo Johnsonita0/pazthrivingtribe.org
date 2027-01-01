@@ -4,8 +4,7 @@ import AOS from 'aos';
 import 'aos/dist/aos.css';
 import ProductCover from '../components/ProductCover';
 import { legalDocuments } from '../legalDocuments';
-import { isSupabaseStub, supabase } from '../supabaseClient';
-import { clearPwaOAuthReturn, rememberPwaOAuthReturn } from '../utils/pwaOAuthReturn';
+import { isSupabaseStub, plannerSupabase } from '../supabaseClient';
 import { decodeVapidPublicKey } from '../utils/webPush';
 import './PlannerPage.css';
 
@@ -25,7 +24,7 @@ async function fetchPlannerData(url, accessToken, options = {}) {
   if (response.status !== 401) return response;
 
   if (!plannerSessionRefreshPromise) {
-    plannerSessionRefreshPromise = supabase.auth.refreshSession()
+    plannerSessionRefreshPromise = plannerSupabase.auth.refreshSession()
       .finally(() => { plannerSessionRefreshPromise = null; });
   }
   const { data, error } = await plannerSessionRefreshPromise;
@@ -1103,7 +1102,7 @@ function PlannerPage() {
   useEffect(() => {
     if (isSupabaseStub) return undefined;
     let active = true;
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const { data: { subscription } } = plannerSupabase.auth.onAuthStateChange((_event, nextSession) => {
       if (active) {
         updateSession(nextSession);
         setDataReady(false);
@@ -1129,7 +1128,7 @@ function PlannerPage() {
           if (active) setAuthNotice('Your account is ready, but the welcome email could not be sent yet. Please try again later.');
         });
     });
-    supabase.auth.getSession().then(({ data, error }) => {
+    plannerSupabase.auth.getSession().then(({ data, error }) => {
       if (!active) return;
       if (error) setAuthError(error.message);
       updateSession(data?.session || null);
@@ -1666,7 +1665,7 @@ function PlannerPage() {
     setAuthBusy(true);
     try {
       if (authMode === 'signup') {
-        const { data, error } = await supabase.auth.signUp({
+        const { data, error } = await plannerSupabase.auth.signUp({
           email: authEmail.trim().toLowerCase(),
           password: authPassword,
           options: {
@@ -1704,7 +1703,7 @@ function PlannerPage() {
             : 'Account created. Check your email to confirm your address, then sign in. We’ll send your planner welcome email after you sign in.');
         }
       } else {
-        const { data, error } = await supabase.auth.signInWithPassword({
+        const { data, error } = await plannerSupabase.auth.signInWithPassword({
           email: authEmail.trim().toLowerCase(),
           password: authPassword
         });
@@ -1734,8 +1733,7 @@ function PlannerPage() {
       const redirectUrl = new URL('/planner/', window.location.origin);
       if (launchState.year) redirectUrl.searchParams.set('year', String(launchState.year));
       if (launchState.step) redirectUrl.searchParams.set('mentorStep', launchState.step);
-      rememberPwaOAuthReturn(redirectUrl.toString());
-      const { data, error } = await supabase.auth.signInWithOAuth({
+      const { data, error } = await plannerSupabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
           redirectTo: redirectUrl.toString(),
@@ -1746,7 +1744,6 @@ function PlannerPage() {
       if (data?.url) window.location.assign(data.url);
       else throw new Error('Google sign-in could not be started.');
     } catch (error) {
-      clearPwaOAuthReturn();
       clearPendingAccountWelcome();
       setAuthError(error?.message || 'Unable to start Google sign-in.');
       setAuthBusy(false);
@@ -1778,17 +1775,17 @@ function PlannerPage() {
     try {
       const extension = file.type === 'image/jpeg' ? 'jpg' : file.type.split('/')[1];
       const path = `planner-avatars/${session.user.id}/avatar.${extension}`;
-      const { data: uploadData, error: uploadError } = await supabase.storage
+      const { data: uploadData, error: uploadError } = await plannerSupabase.storage
         .from('prof-upload')
         .upload(path, file, { upsert: true, contentType: file.type, cacheControl: '3600' });
       if (uploadError) throw new Error(`Could not upload your profile photo: ${uploadError.message}`);
 
-      const { data: publicUrlData } = supabase.storage
+      const { data: publicUrlData } = plannerSupabase.storage
         .from('prof-upload')
         .getPublicUrl(uploadData?.path || path);
       if (!publicUrlData?.publicUrl) throw new Error('Your profile photo was uploaded but its URL could not be created.');
       const avatarUrl = `${publicUrlData.publicUrl}?v=${Date.now()}`;
-      const { data: userData, error: userError } = await supabase.auth.updateUser({
+      const { data: userData, error: userError } = await plannerSupabase.auth.updateUser({
         data: { ...session.user.user_metadata, avatar_url: avatarUrl }
       });
       if (userError) throw new Error(`Could not save your profile photo: ${userError.message}`);
@@ -1806,7 +1803,7 @@ function PlannerPage() {
     setAuthError('');
     setAuthBusy(true);
     try {
-      const { error } = await supabase.auth.signOut();
+      const { error } = await plannerSupabase.auth.signOut();
       if (error) throw error;
       setSession(null);
       setPlanner(EMPTY_PLANNER);
@@ -2007,7 +2004,7 @@ function PlannerPage() {
 
     setPasswordBusy(true);
     try {
-      const { error } = await supabase.auth.updateUser({ password: passwordDraft.password });
+      const { error } = await plannerSupabase.auth.updateUser({ password: passwordDraft.password });
       if (error) throw error;
       setPasswordDraft({ password: '', confirmation: '' });
       setPasswordSuccess('Your password has been updated.');

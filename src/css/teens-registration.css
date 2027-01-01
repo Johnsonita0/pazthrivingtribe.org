@@ -276,7 +276,7 @@
 }
 
 .teens-registration-calendar-header {
-  grid-template-columns: 36px 1fr 36px;
+  grid-template-columns: 46px 1fr 46px;
   margin-bottom: 12px;
   text-align: center;
 }
@@ -294,7 +294,8 @@
 .teens-registration-calendar-header button {
   height: 32px;
   color: #166534;
-  font-size: 1.4rem;
+  font-size: 0.72rem;
+  font-weight: 800;
 }
 
 .teens-registration-calendar-title {

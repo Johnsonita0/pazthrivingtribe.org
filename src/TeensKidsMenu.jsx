@@ -281,7 +281,7 @@ export default function TeensKidsMenu({ paystackPublicKey = 'pk_test_demo_key_up
               className="service-banner-btn"
               onClick={() => setActiveHeroSlide((prev) => (prev - 1 + teensHeroSlides.length) % teensHeroSlides.length)}
             >
-              <i className="fa-solid fa-chevron-left"></i>
+              Prev
             </button>
           </div>
           <div className="service-banner-controls" style={{ marginTop: '1.5rem' }}>
@@ -290,7 +290,7 @@ export default function TeensKidsMenu({ paystackPublicKey = 'pk_test_demo_key_up
               className="service-banner-btn"
               onClick={() => setActiveHeroSlide((prev) => (prev - 1 + teensHeroSlides.length) % teensHeroSlides.length)}
             >
-              <i className="fa-solid fa-chevron-left"></i>
+              Prev
             </button>
             {teensHeroSlides.map((_, index) => (
               <button
@@ -306,7 +306,7 @@ export default function TeensKidsMenu({ paystackPublicKey = 'pk_test_demo_key_up
               className="service-banner-btn"
               onClick={() => setActiveHeroSlide((prev) => (prev + 1) % teensHeroSlides.length)}
             >
-              <i className="fa-solid fa-chevron-right"></i>
+              Next
             </button>
           </div>
         </div>

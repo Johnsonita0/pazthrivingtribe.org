@@ -297,7 +297,7 @@ export default function BirthdayPage() {
                   onClick={() => showSlide(1)}
                   aria-label="Next birthday message"
                 >
-                  <span aria-hidden="true">›</span>
+                  Next
                 </button>
               </div>
 

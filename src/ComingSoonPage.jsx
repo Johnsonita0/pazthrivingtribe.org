@@ -170,7 +170,7 @@ export default function ComingSoonPage({ title, description }) {
           {/* Call to Action */}
           <div style={styles.ctaContainer}>
             <button style={styles.primaryBtn} onClick={() => window.location.href = "/"}>
-              ← Back to Home
+              Back to Home
             </button>
             <button style={styles.secondaryBtn} onClick={handleGetNotified}>
               Get Notified

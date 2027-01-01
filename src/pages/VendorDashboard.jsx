@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { supabase } from "../supabaseClient";
+import { setShopAuthRememberMe, shopSupabase } from "../supabaseClient";
 import DateTimePicker from "../components/DateTimePicker";
 import ProductDescriptionAssist from "../components/ProductDescriptionAssist";
 import ProductCover, { resolveProductCover } from "../components/ProductCover";
@@ -501,22 +501,22 @@ export default function VendorDashboard() {
       { data: salesRows },
       { data: adRows },
     ] = await Promise.all([
-      supabase
+      shopSupabase
         .from("vendor_profiles")
         .select(vendorProfileColumns)
         .eq("id", user.id)
         .maybeSingle(),
-      supabase
+      shopSupabase
         .from("store_products")
         .select("*")
         .eq("vendor_id", user.id)
         .order("created_at", { ascending: false }),
-      supabase
+      shopSupabase
         .from("vendor_sales")
         .select("*")
         .eq("vendor_id", user.id)
         .order("created_at", { ascending: false }),
-      supabase
+      shopSupabase
         .from("promotional_ads")
         .select("*")
         .eq("vendor_id", user.id)
@@ -529,7 +529,7 @@ export default function VendorDashboard() {
     setSales((salesRows || []).map((sale) => ({ ...sale, currency: selectedCurrency })));
     setAds(adRows || []);
     if (vendor?.id_document_path) {
-      const { data: documentUrlData } = await supabase.storage
+      const { data: documentUrlData } = await shopSupabase.storage
         .from("vendor-verification")
         .createSignedUrl(vendor.id_document_path, 3600);
       setDocumentPreviewUrl(documentUrlData?.signedUrl || "");
@@ -615,18 +615,18 @@ export default function VendorDashboard() {
 
   const prepareVendorAccess = async (user) => {
     const [{ data: vendor }, { data: pinIsSet, error: pinError }] = await Promise.all([
-      supabase
+      shopSupabase
       .from("vendor_profiles")
         .select("logo_url,company_name")
       .eq("id", user.id)
       .maybeSingle(),
-      supabase.rpc("vendor_pin_is_set"),
+      shopSupabase.rpc("vendor_pin_is_set"),
     ]);
     if (pinError) throw pinError;
     setVendorLogoUrl(vendor?.logo_url || "");
     setVendorCompanyName(vendor?.company_name || "");
     if (pinResetMode && pinIsSet) {
-      const { error: clearPinError } = await supabase.rpc("clear_vendor_pin");
+      const { error: clearPinError } = await shopSupabase.rpc("clear_vendor_pin");
       if (clearPinError) throw clearPinError;
     }
     setPinMode(pinResetMode || !pinIsSet ? "setup" : "unlock");
@@ -651,14 +651,14 @@ export default function VendorDashboard() {
     setSaving(true);
     try {
       if (pinMode === "unlock") {
-        const { data: validPin, error } = await supabase.rpc("verify_vendor_pin", { p_pin: vendorPin });
+        const { data: validPin, error } = await shopSupabase.rpc("verify_vendor_pin", { p_pin: vendorPin });
         if (error) throw error;
         if (!validPin) {
           registerCredentialFailure(pinLockoutKey, "PIN access");
           return;
         }
       } else {
-        const { error } = await supabase.rpc("set_vendor_pin", { p_pin: vendorPin });
+        const { error } = await shopSupabase.rpc("set_vendor_pin", { p_pin: vendorPin });
         if (error) throw error;
       }
       if (pinLockoutKey) clearCredentialFailure(pinLockoutKey);
@@ -667,7 +667,7 @@ export default function VendorDashboard() {
       setPinMode(null);
       setVendorPin("");
       setVendorPinConfirm("");
-      if (pinResetMode) navigate("/vendor", { replace: true });
+      if (pinResetMode) navigate("/shop/vendor", { replace: true });
     } catch (error) {
       setVendorPinError("");
       setNotice({ type: "error", text: userFacingError(error, "The PIN could not be saved. Try again.") });
@@ -716,7 +716,7 @@ export default function VendorDashboard() {
     if (!session?.user?.id) return;
     setSaving(true);
     const acceptedAt = new Date().toISOString();
-    const { data, error } = await supabase
+    const { data, error } = await shopSupabase
       .from("vendor_profiles")
       .update({ vendor_terms_version: vendorTermsVersion, vendor_terms_accepted_at: acceptedAt, updated_at: acceptedAt })
       .eq("id", session.user.id)
@@ -733,12 +733,12 @@ export default function VendorDashboard() {
   };
 
   const signOutVendor = async () => {
-    await supabase.auth.signOut();
+    await shopSupabase.auth.signOut();
     setSession(null);
     setPinMode(null);
     setVendorPin("");
     setVendorPinConfirm("");
-    navigate("/vendor");
+    navigate("/shop/vendor");
   };
 
   const sendPasswordChangeEmail = async () => {
@@ -787,7 +787,7 @@ export default function VendorDashboard() {
   const refreshProducts = async () => {
     if (!session?.user?.id || productsRefreshing) return;
     setProductsRefreshing(true);
-    const { data, error } = await supabase
+    const { data, error } = await shopSupabase
       .from("store_products")
       .select(productReviewColumns)
       .eq("vendor_id", session.user.id)
@@ -809,7 +809,7 @@ export default function VendorDashboard() {
   const refreshProductStatus = async (productId) => {
     if (!session?.user?.id || !productId || refreshingProductId) return;
     setRefreshingProductId(productId);
-    const { data, error } = await supabase
+    const { data, error } = await shopSupabase
       .from("store_products")
       .select(productReviewColumns)
       .eq("id", productId)
@@ -826,7 +826,7 @@ export default function VendorDashboard() {
 
   useEffect(() => {
     let active = true;
-    supabase.auth.getSession().then(({ data }) => {
+    shopSupabase.auth.getSession().then(({ data }) => {
       if (!active) return;
       setSession(data?.session || null);
       if (data?.session?.user) {
@@ -845,7 +845,7 @@ export default function VendorDashboard() {
   useEffect(() => {
     if (!session?.user?.id) return undefined;
     const timer = window.setInterval(async () => {
-      const { data } = await supabase
+      const { data } = await shopSupabase
         .from("promotional_ads")
         .select("*")
         .eq("vendor_id", session.user.id)
@@ -919,7 +919,7 @@ export default function VendorDashboard() {
   useEffect(() => {
     if (!session?.user?.id) return undefined;
     const timer = window.setInterval(async () => {
-      const { data } = await supabase
+      const { data } = await shopSupabase
         .from("store_products")
         .select("*")
         .eq("vendor_id", session.user.id)
@@ -951,14 +951,14 @@ export default function VendorDashboard() {
     if (values.logoFile) {
       const safeLogoName = values.logoFile.name.replace(/[^a-z0-9._-]/gi, "-");
       const logoPath = `vendors/logos/${user.id}/${Date.now()}-${safeLogoName}`;
-      const { data: logoData, error: logoError } = await supabase.storage
+      const { data: logoData, error: logoError } = await shopSupabase.storage
         .from("prof-upload")
         .upload(logoPath, values.logoFile, {
           upsert: true,
           contentType: values.logoFile.type || "image/*",
         });
       if (logoError) throw logoError;
-      const { data: publicLogo } = supabase.storage
+      const { data: publicLogo } = shopSupabase.storage
         .from("prof-upload")
         .getPublicUrl(logoData?.path || logoPath);
       logoUrl = publicLogo?.publicUrl || logoData?.path || logoPath;
@@ -966,7 +966,7 @@ export default function VendorDashboard() {
     if (values.idDocument) {
       const safeName = values.idDocument.name.replace(/[^a-z0-9._-]/gi, "-");
       documentPath = `vendors/${user.id}/${Date.now()}-${safeName}`;
-      const { error } = await supabase.storage
+      const { error } = await shopSupabase.storage
         .from("vendor-verification")
         .upload(documentPath, values.idDocument, {
           upsert: true,
@@ -974,7 +974,7 @@ export default function VendorDashboard() {
         });
       if (error) throw error;
     }
-    const { data, error } = await supabase
+    const { data, error } = await shopSupabase
       .from("vendor_profiles")
       .upsert({
         id: user.id,
@@ -1008,7 +1008,7 @@ export default function VendorDashboard() {
     const email = authForm.email.trim().toLowerCase();
     if (!username || !companyName || !email) return false;
     setUsernameAvailability("checking");
-    const { data: availability, error } = await supabase.rpc("check_vendor_identity_availability", {
+    const { data: availability, error } = await shopSupabase.rpc("check_vendor_identity_availability", {
       p_username: username,
       p_email: email,
       p_company_name: companyName,
@@ -1067,8 +1067,8 @@ export default function VendorDashboard() {
       setSaving(true);
       try {
         const { error } = await withTimeout(
-          supabase.auth.resetPasswordForEmail(authForm.email, {
-            redirectTo: `${appUrl}/vendor?reset=1`,
+          shopSupabase.auth.resetPasswordForEmail(authForm.email, {
+            redirectTo: `${appUrl}/shop/vendor?reset=1`,
           }),
           "The reset request is taking too long. Check your connection and try again.",
         );
@@ -1084,6 +1084,10 @@ export default function VendorDashboard() {
     }
     if (authMode === "sign-up" && authForm.password !== signupPasswordConfirm) {
       setNotice({ type: "error", text: "The passwords do not match. Check both password fields and try again." });
+      return;
+    }
+    if (authMode === "sign-up" && authForm.password.length < 12) {
+      setNotice({ type: "error", text: "Use a password with at least 12 characters." });
       return;
     }
     if (authMode === "sign-up" && !vendorTypeOptions.some((option) => option.value === profileForm.vendorType)) {
@@ -1102,7 +1106,7 @@ export default function VendorDashboard() {
           setNotice({ type: "error", text: "Enter a valid vendor email address." });
           return;
         }
-        const { data: emailStatus, error: emailCheckError } = await supabase.rpc("check_vendor_identity_availability", {
+        const { data: emailStatus, error: emailCheckError } = await shopSupabase.rpc("check_vendor_identity_availability", {
           p_username: "",
           p_email: signInEmail,
           p_company_name: "",
@@ -1132,18 +1136,19 @@ export default function VendorDashboard() {
           },
         }));
       }
+      setShopAuthRememberMe(true);
       const result =
         authMode === "sign-in"
           ? await withTimeout(
-              supabase.auth.signInWithPassword({ ...authForm, email: signInEmail }),
+              shopSupabase.auth.signInWithPassword({ ...authForm, email: signInEmail }),
               "Sign-in is taking too long. Check your connection and try again.",
             )
           : await withTimeout(
-              supabase.auth.signUp({
+              shopSupabase.auth.signUp({
                 email: authForm.email,
                 password: authForm.password,
                 options: {
-                  emailRedirectTo: `${appUrl}/vendor?confirmed=1`,
+                  emailRedirectTo: `${appUrl}/shop/vendor?confirmed=1`,
                   data: {
                     system_terms_accepted_at: new Date().toISOString(),
                     privacy_policy_acknowledged_at: new Date().toISOString(),
@@ -1164,7 +1169,7 @@ export default function VendorDashboard() {
           );
           window.sessionStorage.removeItem(vendorDraftKey);
         } else {
-          const { data: existingProfile, error: profileError } = await supabase
+          const { data: existingProfile, error: profileError } = await shopSupabase
             .from("vendor_profiles")
             .select("id")
             .eq("id", result.data.session.user.id)
@@ -1203,8 +1208,8 @@ export default function VendorDashboard() {
 
   const updatePassword = async (event) => {
     event.preventDefault();
-    if (newPassword.length < 8) {
-      setNotice({ type: "error", text: "Use a password with at least 8 characters." });
+    if (newPassword.length < 12) {
+      setNotice({ type: "error", text: "Use a password with at least 12 characters." });
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -1214,16 +1219,16 @@ export default function VendorDashboard() {
     setSaving(true);
     try {
       const { error } = await withTimeout(
-        supabase.auth.updateUser({ password: newPassword }),
+        shopSupabase.auth.updateUser({ password: newPassword }),
         "Password update is taking too long. Check your connection and try again.",
       );
       if (error) throw error;
-      await supabase.auth.signOut();
+      await shopSupabase.auth.signOut();
       setPasswordResetMode(false);
       setNewPassword("");
       setConfirmPassword("");
       setNotice({ type: "success", text: "Password updated. Sign in with your new password." });
-      navigate("/vendor", { replace: true });
+      navigate("/shop/vendor", { replace: true });
     } catch (error) {
       setNotice({ type: "error", text: error.message || "Your password could not be updated." });
     } finally {
@@ -1304,19 +1309,19 @@ export default function VendorDashboard() {
     if (!file) return;
     setCoverFile(file);
     const path = `vendors/${session.user.id}/covers/${Date.now()}-${file.name.replace(/[^a-z0-9._-]/gi, "-")}`;
-    const { data, error } = await supabase.storage.from("prof-upload").upload(path, file, { upsert: true, contentType: file.type || "image/*" });
+    const { data, error } = await shopSupabase.storage.from("prof-upload").upload(path, file, { upsert: true, contentType: file.type || "image/*" });
     if (error) {
       setNotice({ type: "error", text: error.message });
       return;
     }
-    const { data: publicData } = supabase.storage.from("prof-upload").getPublicUrl(data?.path || path);
+    const { data: publicData } = shopSupabase.storage.from("prof-upload").getPublicUrl(data?.path || path);
     setProductForm((current) => ({ ...current, cover: publicData?.publicUrl || data?.path || path }));
   };
 
   const toggleProductStock = async (product) => {
     setSaving(true);
     const nextInStock = product.in_stock === false;
-    const { data, error } = await supabase
+    const { data, error } = await shopSupabase
       .from("store_products")
       .update({ in_stock: nextInStock, stock_count: nextInStock ? Math.max(Number(product.stock_count || 1), 1) : 0, updated_at: new Date().toISOString() })
       .eq("id", product.id)
@@ -1335,7 +1340,7 @@ export default function VendorDashboard() {
   const deleteProduct = async (product) => {
     if (!window.confirm(`Remove ${product.title} from your product list?`)) return;
     setSaving(true);
-    const { error } = await supabase.from("store_products").delete().eq("id", product.id).eq("vendor_id", session.user.id);
+    const { error } = await shopSupabase.from("store_products").delete().eq("id", product.id).eq("vendor_id", session.user.id);
     setSaving(false);
     if (error) {
       setNotice({ type: "error", text: error.message });
@@ -1427,8 +1432,8 @@ export default function VendorDashboard() {
         updated_at: new Date().toISOString(),
       };
     const query = editingProductId
-      ? supabase.from("store_products").update(productPayload).eq("id", editingProductId).eq("vendor_id", session.user.id)
-      : supabase.from("store_products").insert(productPayload);
+      ? shopSupabase.from("store_products").update(productPayload).eq("id", editingProductId).eq("vendor_id", session.user.id)
+      : shopSupabase.from("store_products").insert(productPayload);
     const { data, error } = await query.select().single();
     setSaving(false);
     if (error) setNotice({ type: "error", text: error.message });
@@ -1457,7 +1462,12 @@ export default function VendorDashboard() {
         allowAfterClose: false,
       });
       setReleaseSettingsOpen(false);
-      setNotice({ type: "success", text: editingProductId ? "Product updated." : "Product published to the shop." });
+      setNotice({
+        type: "success",
+        text: editingProductId
+          ? "Product updated and resubmitted for review."
+          : "Product submitted for review. It will appear in PAZ Shop after approval.",
+      });
       void notifyAdminActivity("Vendor product submission", editingProductId ? "Vendor product updated" : "New vendor product awaiting review", {
         vendor: profile.company_name,
         product: data.title,
@@ -1479,7 +1489,7 @@ export default function VendorDashboard() {
       return;
     }
     setSaving(true);
-    const { data, error } = await supabase
+    const { data, error } = await shopSupabase
       .from("promotional_ads")
       .insert({
         eyebrow: adForm.eyebrow.trim(),
@@ -1514,7 +1524,7 @@ export default function VendorDashboard() {
   const requestAdUnpublish = async (ad) => {
     if (!ad?.id || !["published", "approved"].includes(ad.status)) return;
     setSaving(true);
-    const { data, error } = await supabase
+    const { data, error } = await shopSupabase
       .from("promotional_ads")
       .update({ status: "unpublish_requested" })
       .eq("id", ad.id)
@@ -1538,7 +1548,7 @@ export default function VendorDashboard() {
   const requestAdPublish = async (ad) => {
     if (!ad?.id || ad.status !== "archived") return;
     setSaving(true);
-    const { data, error } = await supabase
+    const { data, error } = await shopSupabase
       .from("promotional_ads")
       .update({ status: "publish_requested" })
       .eq("id", ad.id)
@@ -1566,7 +1576,7 @@ export default function VendorDashboard() {
   );
   const canCreateVendorAccount = Boolean(
     authForm.email.trim()
-    && authForm.password.length >= 8
+    && authForm.password.length >= 12
     && profileForm.companyName.trim()
     && vendorTypeOptions.some((option) => option.value === profileForm.vendorType)
     && normalizeUsername(profileForm.username).length >= 3
@@ -1627,7 +1637,7 @@ export default function VendorDashboard() {
           <h1 id="vendor-confirmation-title" style={{ margin: "8px 0 12px", color: "#102a20", fontSize: "clamp(1.7rem, 5vw, 2.35rem)" }}>Check your email to activate your account</h1>
           <p style={{ margin: 0, color: "#526b61", lineHeight: 1.65 }}>We sent a confirmation link to <strong style={{ color: "#166534", overflowWrap: "anywhere" }}>{signupConfirmationEmail}</strong>. Open the message and confirm your email before signing in.</p>
           <button type="button" onClick={openConfirmationEmail} style={{ width: "100%", marginTop: "24px", padding: "13px 16px", border: 0, borderRadius: "10px", background: "#166534", color: "#fff", fontWeight: 800, cursor: "pointer" }}>
-            <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true" /> {signupConfirmationEmail.endsWith("@gmail.com") ? "Open Gmail" : signupConfirmationEmail.endsWith("@yahoo.com") || signupConfirmationEmail.endsWith("@yahoomail.com") ? "Open Yahoo Mail" : "Open email app"}
+            {signupConfirmationEmail.endsWith("@gmail.com") ? "Open Gmail" : signupConfirmationEmail.endsWith("@yahoo.com") || signupConfirmationEmail.endsWith("@yahoomail.com") ? "Open Yahoo Mail" : "Open email app"}
           </button>
           <button type="button" onClick={() => setSignupConfirmationEmail("")} style={{ marginTop: "14px", border: 0, background: "transparent", color: "#166534", fontWeight: 800, cursor: "pointer" }}>Return to sign in</button>
         </section>
@@ -1643,17 +1653,17 @@ export default function VendorDashboard() {
           <p style={{ color: "#64748b" }}>Choose a new password for your PAZ vendor account.</p>
           <div style={{ display: "grid", gap: "12px" }}>
             <div style={{ position: "relative" }}>
-              <input required minLength="8" type={showNewPassword ? "text" : "password"} placeholder="New password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} style={{ ...fieldStyle, paddingRight: "46px" }} />
+              <input required minLength="12" type={showNewPassword ? "text" : "password"} placeholder="New password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} style={{ ...fieldStyle, paddingRight: "46px" }} />
               <button type="button" onClick={() => setShowNewPassword((current) => !current)} aria-label={showNewPassword ? "Hide new password" : "Show new password"} style={{ position: "absolute", right: "8px", top: "50%", transform: "translateY(-50%)", border: 0, background: "transparent", padding: "6px", fontSize: "1.05rem" }}>{showNewPassword ? "🙈" : "👁"}</button>
             </div>
             <div style={{ position: "relative" }}>
-              <input required minLength="8" type={showConfirmPassword ? "text" : "password"} placeholder="Confirm new password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} style={{ ...fieldStyle, paddingRight: "46px" }} />
+              <input required minLength="12" type={showConfirmPassword ? "text" : "password"} placeholder="Confirm new password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} style={{ ...fieldStyle, paddingRight: "46px" }} />
               <button type="button" onClick={() => setShowConfirmPassword((current) => !current)} aria-label={showConfirmPassword ? "Hide confirmed password" : "Show confirmed password"} style={{ position: "absolute", right: "8px", top: "50%", transform: "translateY(-50%)", border: 0, background: "transparent", padding: "6px", fontSize: "1.05rem" }}>{showConfirmPassword ? "🙈" : "👁"}</button>
             </div>
             <button disabled={saving} style={{ padding: "12px", background: "#166534", color: "#fff", border: 0, borderRadius: "9px", fontWeight: 800 }}>{saving ? "Updating..." : "Update password"}</button>
           </div>
           {notice && <div role="status" aria-live="polite" style={{ position: "fixed", top: "20px", right: "20px", zIndex: 100, width: "min(380px, calc(100vw - 40px))", padding: "13px 16px", borderRadius: "10px", border: `1px solid ${notice.type === "error" ? "#fecaca" : "#bbf7d0"}`, background: notice.type === "error" ? "#fef2f2" : "#ecfdf5", color: notice.type === "error" ? "#b91c1c" : "#166534", boxShadow: "0 12px 28px rgba(15, 23, 42, .16)", fontWeight: 700 }}>{notice.text}</div>}
-          <button type="button" onClick={() => { setPasswordResetMode(false); navigate("/vendor", { replace: true }); }} style={{ marginTop: "12px", border: 0, background: "none", color: "#166534", fontWeight: 700 }}>Return to sign in</button>
+          <button type="button" onClick={() => { setPasswordResetMode(false); navigate("/shop/vendor", { replace: true }); }} style={{ marginTop: "12px", border: 0, background: "none", color: "#166534", fontWeight: 700 }}>Return to sign in</button>
         </form>
       </main>
     );
@@ -1870,7 +1880,7 @@ export default function VendorDashboard() {
             {authMode !== "reset" && <div style={{ position: "relative" }}>
               <input
                 required
-                minLength="8"
+                minLength={authMode === "sign-up" ? 12 : undefined}
                 type={showPassword ? "text" : "password"}
                 placeholder="Password"
                 value={authForm.password}
@@ -1881,7 +1891,7 @@ export default function VendorDashboard() {
               />
               <button type="button" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? "Hide password" : "Show password"} style={{ position: "absolute", right: "8px", top: "50%", transform: "translateY(-50%)", border: 0, background: "transparent", padding: "6px", fontSize: "1.05rem" }}>{showPassword ? "🙈" : "👁"}</button>
             </div>}
-            {authMode === "sign-up" && <input required minLength="8" type="password" placeholder="Confirm password" value={signupPasswordConfirm} onChange={(event) => setSignupPasswordConfirm(event.target.value)} style={fieldStyle} />}
+            {authMode === "sign-up" && <input required minLength="12" type="password" placeholder="Confirm password" value={signupPasswordConfirm} onChange={(event) => setSignupPasswordConfirm(event.target.value)} style={fieldStyle} />}
             {authMode === "sign-up" && (
               <>
                 <input required placeholder="Business name" value={profileForm.companyName} onChange={(event) => setProfileForm({ ...profileForm, companyName: event.target.value })} style={fieldStyle} />
@@ -2139,9 +2149,9 @@ export default function VendorDashboard() {
               className="vendor-signout-button"
               type="button"
               onClick={async () => {
-                await supabase.auth.signOut();
+                await shopSupabase.auth.signOut();
                 setSession(null);
-                navigate("/vendor");
+                navigate("/shop/vendor");
               }}
               style={{ height: "40px", padding: "0 14px", border: "1px solid #cbd5e1", borderRadius: "9px", background: "#fff", fontWeight: 700 }}
             >
@@ -2170,9 +2180,9 @@ export default function VendorDashboard() {
                 <button
                   type="button"
                   onClick={async () => {
-                    await supabase.auth.signOut();
+                    await shopSupabase.auth.signOut();
                     setSession(null);
-                    navigate("/vendor");
+                    navigate("/shop/vendor");
                   }}
                 >
                   <i className="fa-solid fa-right-from-bracket" aria-hidden="true" /> Sign out
@@ -2262,7 +2272,7 @@ export default function VendorDashboard() {
               <button type="button" onClick={closeVendorTour} style={{ border: 0, background: "transparent", color: "#64748b", fontWeight: 800, cursor: "pointer" }}>Skip tour</button>
               <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", justifyContent: "flex-end" }}>
                 <button type="button" onClick={() => runVendorTourAction(vendorTourSteps[vendorTourStep].action)} style={{ border: "1px solid #166534", borderRadius: "9px", padding: "9px 12px", background: "#fff", color: "#166534", fontWeight: 800, cursor: "pointer" }}>{vendorTourSteps[vendorTourStep].actionLabel}</button>
-                <button type="button" onClick={advanceVendorTour} style={{ border: 0, borderRadius: "9px", padding: "9px 14px", background: "#166534", color: "#fff", fontWeight: 800, cursor: "pointer" }}>{vendorTourStep === vendorTourSteps.length - 1 ? "Finish tour" : "Next"} <i className="fa-solid fa-arrow-right" aria-hidden="true" /></button>
+                <button type="button" onClick={advanceVendorTour} style={{ border: 0, borderRadius: "9px", padding: "9px 14px", background: "#166534", color: "#fff", fontWeight: 800, cursor: "pointer" }}>{vendorTourStep === vendorTourSteps.length - 1 ? "Finish tour" : "Next"}</button>
               </div>
             </div>
           </section>
@@ -2287,7 +2297,7 @@ export default function VendorDashboard() {
               <p style={{ margin: 0, color: "#64748b", fontSize: ".85rem" }}>Business identity and login email are locked. Update your phone and choose the account to use for payouts below.</p>
             </div>
             <button className="vendor-settings-action" type="button" onClick={() => setSettingsOpen(false)} style={{ "--vendor-settings-action-bg": settingsButtonColors[0], display: "inline-flex", alignItems: "center", gap: "7px", border: "1px solid #cbd5e1", borderRadius: "9px", padding: "9px 12px", background: "#fff", color: "#166534", fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" }}>
-              <i className="fa-solid fa-arrow-left" aria-hidden="true" /> Back to preview
+              Back to preview
             </button>
           </div>
           <section style={{ display: "grid", gap: "10px", padding: "14px", border: "1px solid #dbe7df", borderRadius: "12px", background: "#f8fffb" }}>
@@ -2618,7 +2628,7 @@ export default function VendorDashboard() {
                   Free product (email delivery without Paystack)
                 </label>}
                 <button type="button" aria-expanded={releaseSettingsOpen} onClick={() => setReleaseSettingsOpen((open) => !open)} style={{ ...productFieldStyle, width: "fit-content", gridColumn: "1 / -1", gridRow: "5", background: "#fff", color: "#334155", fontWeight: 800, cursor: "pointer" }}>
-                  <i className={`fa-solid ${releaseSettingsOpen ? "fa-chevron-up" : "fa-chevron-down"}`} aria-hidden="true" /> {releaseSettingsOpen ? "Hide release settings" : "Release settings"}
+                  {releaseSettingsOpen ? "Hide release settings" : "Release settings"}
                 </button>
                 {releaseSettingsOpen && (
                   <div role="group" aria-label="Product release schedule" style={{ overflow: "hidden", border: "1px solid #b9d7c6", borderRadius: "9px", background: "#fff", gridColumn: "1 / -1", gridRow: "6" }}>

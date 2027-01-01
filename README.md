@@ -36,7 +36,7 @@ Required environment variables in production:
 If you deploy to Vercel, add the `SUPABASE_*` variables in the project dashboard under Environment Variables. Do not use `VITE_SUPABASE_ANON_KEY` as the service role key.
 Add `OPENAI_API_KEY` to the local `.env` file for development and to the Vercel Production environment for the deployed AI description helper. Never expose it through a `VITE_` variable.
 
-Alternate fix: if Vercel does not expose `SUPABASE_SERVICE_ROLE_KEY` to the function, also add `VITE_SUPABASE_SERVICE_ROLE_KEY` with the same service role key value. The admin endpoint will accept either variable name at runtime.
+Never put `SUPABASE_SERVICE_ROLE_KEY`, provisioning secrets, or other server credentials in `VITE_` variables. Supabase Auth hashes account passwords; do not store passwords in application tables or hash them in the browser.
 
 The admin endpoint is available at `/api/admin-update`.
 

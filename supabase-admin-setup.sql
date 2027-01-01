@@ -765,11 +765,26 @@ create table if not exists site_admins (
   created_at timestamp with time zone default now()
 );
 
+alter table public.site_admins
+  add column if not exists uid text;
+
 -- Trusted admin account for the live site.
 insert into site_admins (email, uid)
 values ('pazthrivingtribe@gmail.com', '44787dbc-03ba-475e-9d5c-86ba765d5b0a')
 on conflict (email) do update
 set uid = excluded.uid;
+
+update public.site_admins as admins
+set uid = auth_users.id::text
+from auth.users as auth_users
+where lower(admins.email) = lower(auth_users.email)
+  and admins.uid is distinct from auth_users.id::text
+  and not exists (
+    select 1
+    from public.site_admins as other_admins
+    where other_admins.uid = auth_users.id::text
+      and other_admins.id <> admins.id
+  );
 
 alter table public.customer_profiles enable row level security;
 alter table public.shop_orders enable row level security;

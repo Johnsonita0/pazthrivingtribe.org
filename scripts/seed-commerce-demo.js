@@ -11,7 +11,7 @@ for (const line of fs.readFileSync(new URL('../.env', import.meta.url), 'utf8').
 }
 
 const supabaseUrl = env.VITE_SUPABASE_URL || env.SUPABASE_URL;
-const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY || env.VITE_SUPABASE_SERVICE_ROLE_KEY;
+const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY;
 const anonKey = env.VITE_SUPABASE_ANON_KEY;
 const insertKey = serviceRoleKey || anonKey;
 

@@ -604,7 +604,7 @@ export default function GallerySection() {
               onClick={() => moveGalleryBy(-arrowShift)}
               aria-label="Scroll gallery left"
             >
-              ‹
+              Previous
             </button>
             <button
               type="button"
@@ -612,7 +612,7 @@ export default function GallerySection() {
               onClick={() => moveGalleryBy(arrowShift)}
               aria-label="Scroll gallery right"
             >
-              ›
+              Next
             </button>
           </>
         )}

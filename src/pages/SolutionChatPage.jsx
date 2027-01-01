@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { isSupabaseStub, supabase } from '../supabaseClient';
-import { clearPwaOAuthReturn, rememberPwaOAuthReturn } from '../utils/pwaOAuthReturn';
+import { isSupabaseStub, worldSupabase } from '../supabaseClient';
 import './solution-chat-page.css';
 
 const suggestedQuestions = [
@@ -958,11 +957,11 @@ export default function SolutionChatPage() {
         setAppNotificationsLoading(false);
       }
     };
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = worldSupabase.auth.onAuthStateChange((_event, session) => {
       updateSession(session);
       setProfileSessionLoaded(true);
     });
-    supabase.auth.getSession().then(({ data, error }) => {
+    worldSupabase.auth.getSession().then(({ data, error }) => {
       if (!active) return;
       setProfileSessionLoaded(true);
       if (error) {
@@ -988,7 +987,7 @@ export default function SolutionChatPage() {
     const user = profileSession?.user;
     if (!user?.id) return undefined;
     let active = true;
-    supabase.from('customer_profiles')
+    worldSupabase.from('customer_profiles')
       .select('first_name,last_name,full_name,email,phone,avatar_url')
       .eq('id', user.id)
       .maybeSingle()
@@ -1040,7 +1039,7 @@ export default function SolutionChatPage() {
       setAppNotificationsLoading(true);
       setAppNotificationsError('');
       try {
-        const { data, error } = await supabase.auth.getSession();
+        const { data, error } = await worldSupabase.auth.getSession();
         if (error) throw error;
         if (!data.session?.access_token) throw new Error('Sign in again to view your notifications.');
         const response = await fetch('/api/customer-notifications', {
@@ -1074,7 +1073,7 @@ export default function SolutionChatPage() {
     setProfileNotice('');
     try {
       if (isSupabaseStub) throw new Error('Account sign-in is temporarily unavailable.');
-      const { data, error } = await supabase.auth.signInWithPassword({
+      const { data, error } = await worldSupabase.auth.signInWithPassword({
         email: profileEmail.trim(),
         password: profilePassword
       });
@@ -1106,7 +1105,7 @@ export default function SolutionChatPage() {
         if (profilePassword !== authModalConfirmPassword) throw new Error('Your passwords do not match.');
         if (!authModalConsent) throw new Error('Agree to the System Terms and acknowledge the Privacy Policy to create your account.');
 
-        const { data, error } = await supabase.auth.signUp({
+        const { data, error } = await worldSupabase.auth.signUp({
           email,
           password: profilePassword,
           options: {
@@ -1135,7 +1134,7 @@ export default function SolutionChatPage() {
         return;
       }
 
-      const { data, error } = await supabase.auth.signInWithPassword({
+      const { data, error } = await worldSupabase.auth.signInWithPassword({
         email,
         password: profilePassword
       });
@@ -1159,8 +1158,7 @@ export default function SolutionChatPage() {
       if (authModalMode === 'signUp' && !authModalConsent) {
         throw new Error('Please agree to the System Terms and acknowledge the Privacy Policy before creating an account.');
       }
-      rememberPwaOAuthReturn(new URL('/paz-world/', window.location.origin).toString());
-      const { data, error } = await supabase.auth.signInWithOAuth({
+      const { data, error } = await worldSupabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
           redirectTo: `${window.location.origin}/paz-world/`,
@@ -1171,7 +1169,6 @@ export default function SolutionChatPage() {
       if (!data?.url) throw new Error('Google sign-in could not be started.');
       window.location.assign(data.url);
     } catch (error) {
-      clearPwaOAuthReturn();
       setProfileError(error?.message || 'Google sign-in could not be completed. Please try again.');
       setProfileBusy(false);
     }
@@ -1182,7 +1179,7 @@ export default function SolutionChatPage() {
     setProfileError('');
     setProfileNotice('');
     try {
-      const { error } = await supabase.auth.signOut();
+      const { error } = await worldSupabase.auth.signOut();
       if (error) throw error;
       setProfileEditOpen(false);
       setProfileNotice('You have signed out.');
@@ -1256,7 +1253,7 @@ export default function SolutionChatPage() {
     setProfileError('');
     setProfileNotice('');
     try {
-      const { error } = await supabase.from('customer_profiles').upsert({
+      const { error } = await worldSupabase.from('customer_profiles').upsert({
         id: profileUser.id,
         email: profileUser.email || null,
         full_name: fullName,
@@ -1289,7 +1286,7 @@ export default function SolutionChatPage() {
     if (!profileUser || notification.read_at) return;
     setAppNotificationsError('');
     try {
-      const { data, error } = await supabase.auth.getSession();
+      const { data, error } = await worldSupabase.auth.getSession();
       if (error) throw error;
       if (!data.session?.access_token) throw new Error('Sign in again to update your notifications.');
       const response = await fetch('/api/customer-notifications', {
@@ -1690,7 +1687,7 @@ export default function SolutionChatPage() {
     setMentorNeedsSignIn(false);
     setStatusMessage('');
     try {
-      const { data, error } = await supabase.auth.getSession();
+      const { data, error } = await worldSupabase.auth.getSession();
       if (error) throw error;
       let accessToken = data.session?.access_token;
       if (!accessToken) {
@@ -1713,7 +1710,7 @@ export default function SolutionChatPage() {
 
       let response = await sendMessage(accessToken);
       if (response.status === 401) {
-        const { data: refreshedData, error: refreshError } = await supabase.auth.refreshSession();
+        const { data: refreshedData, error: refreshError } = await worldSupabase.auth.refreshSession();
         accessToken = refreshedData.session?.access_token;
         if (refreshError || !accessToken) {
           setMentorNeedsSignIn(true);

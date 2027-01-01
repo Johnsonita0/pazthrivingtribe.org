@@ -1,34 +1,50 @@
 ﻿import { createClient } from '@supabase/supabase-js'
+import { getPwaAuthScope } from './utils/pwaAuthScope'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || ''
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || ''
 
 const isValidSupabaseUrl = (value) => typeof value === 'string' && value.includes('supabase.co')
-const rememberPreferenceKey = 'paz-shop-auth-remember-me'
-let rememberAuthSession = typeof window === 'undefined'
-  ? true
-  : window.localStorage.getItem(rememberPreferenceKey) !== 'false'
+const createAuthStorage = (rememberPreferenceKey) => {
+  let rememberAuthSession = typeof window === 'undefined'
+    ? true
+    : window.localStorage.getItem(rememberPreferenceKey) !== 'false'
 
-const authStorage = {
-  getItem(key) {
-    if (typeof window === 'undefined') return null
-    return rememberAuthSession
-      ? window.localStorage.getItem(key) ?? window.sessionStorage.getItem(key)
-      : window.sessionStorage.getItem(key)
-  },
-  setItem(key, value) {
-    if (typeof window === 'undefined') return
-    const preferred = rememberAuthSession ? window.localStorage : window.sessionStorage
-    const other = rememberAuthSession ? window.sessionStorage : window.localStorage
-    other.removeItem(key)
-    preferred.setItem(key, value)
-  },
-  removeItem(key) {
-    if (typeof window === 'undefined') return
-    window.localStorage.removeItem(key)
-    window.sessionStorage.removeItem(key)
+  return {
+    storage: {
+      getItem(key) {
+        if (typeof window === 'undefined') return null
+        return rememberAuthSession
+          ? window.localStorage.getItem(key) ?? window.sessionStorage.getItem(key)
+          : window.sessionStorage.getItem(key)
+      },
+      setItem(key, value) {
+        if (typeof window === 'undefined') return
+        const preferred = rememberAuthSession ? window.localStorage : window.sessionStorage
+        const other = rememberAuthSession ? window.sessionStorage : window.localStorage
+        other.removeItem(key)
+        preferred.setItem(key, value)
+      },
+      removeItem(key) {
+        if (typeof window === 'undefined') return
+        window.localStorage.removeItem(key)
+        window.sessionStorage.removeItem(key)
+      }
+    },
+    setRemember(remember) {
+      rememberAuthSession = Boolean(remember)
+      if (typeof window !== 'undefined') {
+        window.localStorage.setItem(rememberPreferenceKey, String(rememberAuthSession))
+      }
+    }
   }
 }
+
+const mainAuthStorage = createAuthStorage('paz-main-auth-remember-me')
+const shopAuthStorage = createAuthStorage('paz-shop-auth-remember-me')
+const plannerAuthStorage = createAuthStorage('paz-planner-auth-remember-me')
+const worldAuthStorage = createAuthStorage('paz-world-auth-remember-me')
+const currentPwaAuthScope = typeof window === 'undefined' ? null : getPwaAuthScope(window.location.pathname)
 
 let supabase
 
@@ -36,9 +52,9 @@ if (isValidSupabaseUrl(supabaseUrl)) {
   supabase = createClient(supabaseUrl, supabaseAnonKey, {
     auth: {
       persistSession: true,
-      detectSessionInUrl: true,
+      detectSessionInUrl: currentPwaAuthScope === null,
       autoRefreshToken: true,
-      storage: authStorage
+      storage: mainAuthStorage.storage
     }
   })
 } else {
@@ -81,9 +97,27 @@ if (isValidSupabaseUrl(supabaseUrl)) {
 
 export const isSupabaseStub = !isValidSupabaseUrl(supabaseUrl)
 export { supabase }
+const createPwaClient = (scope, storageKey, appAuthStorage) => {
+  if (isSupabaseStub) return supabase
+  return createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      persistSession: true,
+      detectSessionInUrl: currentPwaAuthScope === scope,
+      autoRefreshToken: true,
+      storage: appAuthStorage.storage,
+      storageKey
+    }
+  })
+}
+
+export const shopSupabase = createPwaClient('shop', 'paz-shop-auth-token', shopAuthStorage)
+export const plannerSupabase = createPwaClient('planner', 'paz-planner-auth-token', plannerAuthStorage)
+export const worldSupabase = createPwaClient('world', 'paz-world-auth-token', worldAuthStorage)
+
 export function setWebAuthRememberMe(remember) {
-  rememberAuthSession = Boolean(remember)
-  if (typeof window !== 'undefined') {
-    window.localStorage.setItem(rememberPreferenceKey, String(rememberAuthSession))
-  }
+  mainAuthStorage.setRemember(remember)
+}
+
+export function setShopAuthRememberMe(remember) {
+  shopAuthStorage.setRemember(remember)
 }
