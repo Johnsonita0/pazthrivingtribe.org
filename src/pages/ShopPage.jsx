@@ -2410,7 +2410,6 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       const isPhone = !identifier.includes('@');
       if (shopAuthMode === 'signUp') {
         const { data, error } = await supabase.auth.signUp({
-      rememberPwaOAuthReturn(new URL('/shop/', window.location.origin).toString());
           ...(isPhone ? { phone: identifier.replace(/[\s()-]/g, '') } : { email: identifier.toLowerCase() }),
           password: shopAuthPassword,
           options: {
@@ -2515,6 +2514,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       if (shopAuthMode === 'signUp' && !shopAuthConsent) {
         throw new Error('Please agree to the System Terms and acknowledge the Privacy Policy before creating an account.');
       }
+      rememberPwaOAuthReturn(new URL('/shop/', window.location.origin).toString());
       setWebAuthRememberMe(shopAuthRemember);
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider,
