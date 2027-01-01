@@ -12,7 +12,7 @@ const plannerApiUrl = `${PLANNER_API_URL}/api/planner-data`;
 const plannerPushApiUrl = `${PLANNER_API_URL}/api/planner-push`;
 const plannerAccountWelcomeApiUrl = `${PLANNER_API_URL}/api/planner-account-welcome`;
 const plannerMemoryVerseApiUrl = `${PLANNER_API_URL}/api/planner-memory-verse`;
-const DEFAULT_PLAN_YEAR = new Date().getFullYear() + 1;
+const DEFAULT_PLAN_YEAR = new Date().getFullYear();
 const IDLE_SIGN_OUT_MS = 30 * 60 * 1000;
 const PENDING_ACCOUNT_WELCOME_KEY = 'paz-planner-pending-account-welcome';
 const PLANNER_INSTALLED_KEY = 'paz-planner-installed-v1';
@@ -1243,7 +1243,7 @@ function PlannerPage() {
           .sort((left, right) => right - left);
         if (active) {
           setAvailableYears(years);
-          if (years.length) setSelectedYear((current) => years.includes(current) ? current : years[0]);
+          if (years.length) setSelectedYear((current) => years.includes(current) ? current : DEFAULT_PLAN_YEAR);
         }
       } catch (error) {
         if (active) {
