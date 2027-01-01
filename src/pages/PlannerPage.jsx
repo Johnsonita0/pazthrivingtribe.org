@@ -3056,6 +3056,7 @@ function PlannerPage() {
                 {authMode === 'signup' ? 'Sign in' : 'Create an account'}
               </button>
             </p>
+            <button type="button" className="planner-install-link planner-auth-privacy-link" onClick={() => setDialog({ type: 'privacy' })}>Privacy &amp; Data Use</button>
             {!isInstalled && !showInstallNudge && (
               <button type="button" className="planner-install-link" onClick={installApp} disabled={installing} aria-busy={installing}>
                 {installing && <span className="planner-install-spinner" aria-hidden="true" />}
