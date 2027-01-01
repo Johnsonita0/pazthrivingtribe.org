@@ -2459,7 +2459,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     setShopAuthNotice('');
     const useDesktopPwaPopup = provider === 'google' && isShopPwaStandalone();
     const oauthPopup = useDesktopPwaPopup
-      ? window.open('', 'paz-shop-google-auth', 'popup=yes,width=520,height=720,left=120,top=80')
+      ? window.open('', `paz-shop-google-auth-${Date.now()}`, 'popup=yes,width=520,height=720,left=120,top=80')
       : null;
     if (useDesktopPwaPopup && !oauthPopup) {
       setShopAuthError('Allow pop-ups for PAZ Shop, then try Google sign-in again.');

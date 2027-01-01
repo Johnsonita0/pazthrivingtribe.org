@@ -1730,7 +1730,7 @@ function PlannerPage() {
     savePendingAccountWelcome({ year: DEFAULT_PLAN_YEAR, provider: 'google' });
     const useDesktopPwaPopup = isPlannerInstalled();
     const oauthPopup = useDesktopPwaPopup
-      ? window.open('', 'paz-planner-google-auth', 'popup=yes,width=520,height=720,left=120,top=80')
+      ? window.open('', `paz-planner-google-auth-${Date.now()}`, 'popup=yes,width=520,height=720,left=120,top=80')
       : null;
     if (useDesktopPwaPopup && !oauthPopup) {
       clearPendingAccountWelcome();

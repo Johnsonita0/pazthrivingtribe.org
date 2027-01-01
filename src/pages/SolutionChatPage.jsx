@@ -1155,7 +1155,7 @@ export default function SolutionChatPage() {
     setProfileNotice('');
     const useDesktopPwaPopup = isPwaInstalled();
     const oauthPopup = useDesktopPwaPopup
-      ? window.open('', 'paz-world-google-auth', 'popup=yes,width=520,height=720,left=120,top=80')
+      ? window.open('', `paz-world-google-auth-${Date.now()}`, 'popup=yes,width=520,height=720,left=120,top=80')
       : null;
     if (useDesktopPwaPopup && !oauthPopup) {
       setProfileError('Allow pop-ups for PAZ World, then try Google sign-in again.');
