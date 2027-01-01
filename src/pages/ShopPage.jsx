@@ -1106,15 +1106,36 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       .select('first_name,last_name,full_name,email,phone,avatar_url,delivery_address')
       .eq('id', shopAuthSession.user.id)
       .maybeSingle()
-      .then(({ data, error }) => {
+      .then(async ({ data, error }) => {
         if (!active) return;
         if (error) {
           console.error('Could not load the shop customer profile:', error);
           setShopAccountDataError('Your profile details could not be loaded. Please retry.');
           return;
         }
-        setShopAuthProfile(data || null);
-        const address = data?.delivery_address;
+        let profile = data || null;
+        if (!profile) {
+          const metadata = shopAuthSession.user.user_metadata || {};
+          const explicitRole = String(metadata.account_type || metadata.account_role || '').trim().toLowerCase();
+          const isExplicitNonCustomer = ['vendor', 'admin', 'staff'].includes(explicitRole);
+          if (!isExplicitNonCustomer) {
+            const { data: provisionedProfile, error: provisionError } = await shopSupabase.from('customer_profiles').upsert({
+              id: shopAuthSession.user.id,
+              email: shopAuthSession.user.email || null,
+              full_name: metadata.full_name || metadata.name || null,
+              first_name: metadata.first_name || null,
+              last_name: metadata.last_name || null
+            }, { onConflict: 'id' }).select('first_name,last_name,full_name,email,phone,avatar_url,delivery_address').maybeSingle();
+            if (provisionError) {
+              console.error('Could not create the shop customer profile:', provisionError);
+              setShopAccountDataError('Your customer account could not be prepared. Please retry.');
+            } else {
+              profile = provisionedProfile || null;
+            }
+          }
+        }
+        setShopAuthProfile(profile);
+        const address = profile?.delivery_address;
         if (address && typeof address === 'object') {
           setShopAddress((current) => ({ ...current, ...address }));
         }
