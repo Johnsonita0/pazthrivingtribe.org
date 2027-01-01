@@ -384,6 +384,17 @@
   }
 }
 
+@media (max-width: 640px) {
+  .mentor-chat-widget.is-paz-world {
+    bottom: calc(64px + max(10px, env(safe-area-inset-bottom)));
+  }
+
+  .mentor-chat-widget.is-paz-world .mentor-chat-panel {
+    bottom: 62px;
+    max-height: min(590px, calc(100dvh - 210px - env(safe-area-inset-bottom)));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mentor-chat-launcher {
     animation: none;

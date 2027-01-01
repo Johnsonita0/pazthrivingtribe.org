@@ -9,6 +9,7 @@ import LegalDocumentModal from '../components/LegalDocumentModal';
 import { notifyAdminActivity } from '../utils/notifyAdminActivity';
 import { getIndependenceDaySlides } from '../utils/independenceDaySlides';
 import { getProductAvailability } from '../utils/productAvailability';
+import { decodeVapidPublicKey } from '../utils/webPush';
 import { legalDocuments } from '../legalDocuments';
 
 const isStorefrontProduct = (product) =>
@@ -46,6 +47,25 @@ const phoneCountries = getCountries().map((code) => ({
 }));
 const fallbackCurrencyRatesToNgn = { NGN: 1, USD: 1500, GBP: 1900, EUR: 1650, GHS: 95, KES: 11, ZAR: 85 };
 const currencySymbols = { NGN: '₦', USD: '$', GBP: '£', EUR: '€', GHS: 'GH₵', KES: 'KSh', ZAR: 'R' };
+const requestShopPush = async (accessToken, method = 'GET', body, endpoint) => {
+  const url = new URL('/api/shop-push', window.location.origin);
+  if (method === 'GET' && endpoint) url.searchParams.set('endpoint', endpoint);
+  const headers = { Authorization: `Bearer ${accessToken}` };
+  const options = { method, headers };
+  if (body) {
+    headers['Content-Type'] = 'application/json';
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch(url, options);
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Shop notifications could not be updated.');
+  return result;
+};
+const getShopServiceWorkerRegistration = async () => {
+  if (!('serviceWorker' in navigator)) throw new Error('This browser does not support Shop device notifications.');
+  const registration = await navigator.serviceWorker.register('/shop/service-worker.js', { scope: '/shop/' });
+  return registration.active ? registration : navigator.serviceWorker.ready;
+};
 const promotionalSlides = [
   { eyebrow: 'PAZ Marketplace', title: 'Publish your books and earn from every sale.', action: 'Register as a vendor', url: '/vendor' },
   { eyebrow: 'Reach more readers', title: 'Put your guides, ebooks, and workbooks in front of a growing community.', action: 'Join as a vendor', url: '/vendor' },
@@ -650,6 +670,12 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   const fireworksIntervalRef = useRef(null);
   const [isSmallScreen, setIsSmallScreen] = useState(() => typeof window !== 'undefined' ? window.innerWidth <= 900 : false);
   const [isVerySmallScreen, setIsVerySmallScreen] = useState(() => typeof window !== 'undefined' ? window.innerWidth <= 360 : false);
+  const shopInstallPromptRef = useRef(window.pazWorldInstallPrompt || null);
+  const [canInstallShop, setCanInstallShop] = useState(() => Boolean(window.pazWorldInstallPrompt));
+  const [shopAppInstalled, setShopAppInstalled] = useState(() => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true);
+  const [showShopInstallBanner, setShowShopInstallBanner] = useState(true);
+  const [showShopInstallHelp, setShowShopInstallHelp] = useState(false);
+  const [shopInstallError, setShopInstallError] = useState('');
   const [categoryDrawerOpen, setCategoryDrawerOpen] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const productsPerPage = 10;
@@ -688,6 +714,11 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   const [shopAuthBusy, setShopAuthBusy] = useState(false);
   const [shopAuthError, setShopAuthError] = useState('');
   const [shopAuthNotice, setShopAuthNotice] = useState('');
+  const [shopPushStatus, setShopPushStatus] = useState('checking');
+  const [shopPushPublicKey, setShopPushPublicKey] = useState('');
+  const [shopPushEndpoint, setShopPushEndpoint] = useState('');
+  const [shopPushBusy, setShopPushBusy] = useState(false);
+  const [shopPushError, setShopPushError] = useState('');
   const [shopAuthProfile, setShopAuthProfile] = useState(null);
   const [shopAccountPage, setShopAccountPage] = useState(null);
   const [shopAccountMenuOpen, setShopAccountMenuOpen] = useState(false);
@@ -713,6 +744,80 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   const shopAccountDrawerRef = useRef(null);
 
   useEffect(() => () => window.clearTimeout(shopAccountMenuCloseTimer.current), []);
+
+  useEffect(() => {
+    const handleInstallPrompt = (event) => {
+      event.preventDefault();
+      shopInstallPromptRef.current = event;
+      window.pazWorldInstallPrompt = event;
+      setCanInstallShop(true);
+    };
+    const handleInstalled = () => {
+      shopInstallPromptRef.current = null;
+      window.pazWorldInstallPrompt = null;
+      setShopAppInstalled(true);
+      setCanInstallShop(false);
+      setShowShopInstallBanner(false);
+      setShowShopInstallHelp(false);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleInstallPrompt);
+    window.addEventListener('appinstalled', handleInstalled);
+    if (window.pazWorldInstallPrompt) shopInstallPromptRef.current = window.pazWorldInstallPrompt;
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/shop/service-worker.js', { scope: '/shop/' })
+        .catch((error) => {
+          console.error('PAZ Shop service worker registration failed:', error);
+          setShopInstallError('Shop offline and install support could not start. Refresh the page and try again.');
+        });
+    }
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleInstallPrompt);
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const checkShopPushSettings = async () => {
+      await Promise.resolve();
+      if (!active || !shopAuthSessionLoaded) return;
+      const accessToken = shopAuthSession?.access_token;
+      if (!shopAuthSession?.user?.id || !accessToken) {
+        setShopPushStatus('signed-out');
+        setShopPushPublicKey('');
+        setShopPushEndpoint('');
+        setShopPushError('');
+        return;
+      }
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+        if (!active) return;
+        setShopPushStatus('unsupported');
+        setShopPushError('This browser does not support Shop device notifications.');
+        return;
+      }
+      setShopPushStatus('checking');
+      setShopPushError('');
+      try {
+        const registration = await getShopServiceWorkerRegistration();
+        const subscription = await registration.pushManager.getSubscription();
+        const result = await requestShopPush(accessToken, 'GET', undefined, subscription?.endpoint);
+        if (!active) return;
+        setShopPushPublicKey(result.publicKey || '');
+        setShopPushEndpoint(subscription?.endpoint || '');
+        setShopPushStatus(result.subscribed ? 'enabled' : Notification.permission === 'denied' ? 'blocked' : 'disabled');
+      } catch (error) {
+        if (!active) return;
+        console.error('Could not check PAZ Shop device notifications:', error);
+        setShopPushStatus('error');
+        setShopPushError(error.message || 'Could not check Shop notification settings.');
+      }
+    };
+    void checkShopPushSettings();
+    return () => { active = false; };
+  }, [shopAuthSessionLoaded, shopAuthSession?.access_token, shopAuthSession?.user?.id]);
 
   useEffect(() => {
     if (!isSmallScreen || !shopAccountMenuOpen) return undefined;
@@ -2219,7 +2324,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
-          redirectTo: `${window.location.origin}/shop?account=customer-confirmed`,
+          redirectTo: `${window.location.origin}/shop/?account=customer-confirmed`,
           skipBrowserRedirect: true
         }
       });
@@ -2231,7 +2336,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       setShopAuthBusy(false);
     }
   };
-  const openShopAccountPage = (page) => {
+  const openShopAccountPage = useCallback((page) => {
     if (page === 'vendor') {
       navigate('/vendor?mentor=1');
       return;
@@ -2241,7 +2346,12 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     window.clearTimeout(shopAccountMenuCloseTimer.current);
     setShopNotificationsOpen(false);
     setShopAddressNotice('');
-  };
+  }, [navigate]);
+  useEffect(() => {
+    if (searchParams.get('notification') !== 'product-chat' || !shopAuthSession?.user?.id) return;
+    openShopAccountPage('messages');
+    navigate('/shop/', { replace: true });
+  }, [searchParams, shopAuthSession?.user?.id, navigate, openShopAccountPage]);
   const toggleShopOrderTracking = (orderId) => {
     if (trackedShopOrderId === orderId) {
       setTrackedShopOrderId('');
@@ -2379,6 +2489,85 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     ['support', 'Help & support', 'question-circle'],
     ['about', 'About PAZ', 'info-circle']
   ];
+  const handleShopInstall = async () => {
+    const installPrompt = shopInstallPromptRef.current || window.pazWorldInstallPrompt;
+    if (!installPrompt) {
+      setShowShopInstallHelp(true);
+      return;
+    }
+
+    try {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      shopInstallPromptRef.current = null;
+      window.pazWorldInstallPrompt = null;
+      setCanInstallShop(false);
+      if (choice.outcome === 'accepted') setShowShopInstallBanner(false);
+    } catch (error) {
+      console.error('PAZ Shop install prompt failed:', error);
+      setShopInstallError('PAZ Shop could not be installed from this browser. Use the browser menu to add it to your home screen.');
+      setShowShopInstallHelp(true);
+    }
+  };
+  const toggleShopPushNotifications = async () => {
+    const accessToken = shopAuthSession?.access_token;
+    if (!accessToken) {
+      setShopPushError('Sign in to manage Shop notifications.');
+      return;
+    }
+    if (shopPushStatus === 'unsupported') {
+      setShopPushError('This browser does not support Shop device notifications.');
+      return;
+    }
+    const turningOff = shopPushStatus === 'enabled';
+    let permissionPromise;
+    if (!turningOff) {
+      if (!shopPushPublicKey) {
+        setShopPushError('Shop device notifications are not configured yet. Please try again later.');
+        return;
+      }
+      if (Notification.permission === 'denied') {
+        setShopPushError('Notifications are blocked. Allow them in your browser settings to turn them on.');
+        return;
+      }
+      permissionPromise = Notification.permission === 'granted'
+        ? Promise.resolve('granted')
+        : Notification.requestPermission();
+    }
+    setShopPushBusy(true);
+    setShopPushError('');
+    try {
+      if (!turningOff) {
+        const permission = await permissionPromise;
+        if (permission !== 'granted') throw new Error('Notification permission was not granted.');
+      }
+      const registration = await getShopServiceWorkerRegistration();
+      const currentSubscription = await registration.pushManager.getSubscription();
+      if (turningOff) {
+        const endpoint = currentSubscription?.endpoint || shopPushEndpoint;
+        if (!endpoint) throw new Error('This device notification subscription could not be found.');
+        await requestShopPush(accessToken, 'DELETE', { endpoint });
+        if (currentSubscription) await currentSubscription.unsubscribe();
+        setShopPushStatus('disabled');
+        setShopPushEndpoint('');
+        return;
+      }
+
+      const subscription = currentSubscription || await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: decodeVapidPublicKey(shopPushPublicKey)
+      });
+      await requestShopPush(accessToken, 'POST', { subscription: subscription.toJSON() });
+      setShopPushStatus('enabled');
+      setShopPushEndpoint(subscription.endpoint);
+      setShopPushError('');
+    } catch (error) {
+      console.error('Could not update PAZ Shop device notifications:', error);
+      setShopPushError(error.message || 'Could not update Shop notification settings.');
+    } finally {
+      setShopPushBusy(false);
+    }
+  };
   const wishlistProducts = storeData.products.filter((product) => shopWishlistIds.includes(String(product.id)));
   const accountThemeColors = {
     sage: { surface: '#f7f2ec', card: '#fffdfb', text: '#2e2a26', muted: '#665f5a', border: '#eadfd5', accent: '#417e6c', softAccent: '#e7f2ee' },
@@ -2537,6 +2726,30 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
           </div>
         </div>
       </header>
+
+      {showShopInstallBanner && !shopAppInstalled ? (
+        <aside className="shop-pwa-install-banner" aria-label="Install PAZ Shop">
+          <span><strong>PAZ Shop, on your home screen</strong><small>Install for a faster, app-like shopping experience.</small></span>
+          <button type="button" onClick={() => void handleShopInstall()}>{canInstallShop ? 'Install' : 'How to install'}</button>
+          <button type="button" aria-label="Dismiss install invitation" onClick={() => setShowShopInstallBanner(false)}>×</button>
+        </aside>
+      ) : null}
+
+      {showShopInstallHelp ? (
+        <div className="shop-pwa-install-backdrop" role="presentation" onMouseDown={(event) => {
+          if (event.target === event.currentTarget) setShowShopInstallHelp(false);
+        }}>
+          <section className="shop-pwa-install-dialog" role="dialog" aria-modal="true" aria-labelledby="shop-pwa-install-title">
+            <button type="button" aria-label="Close install instructions" onClick={() => setShowShopInstallHelp(false)}>×</button>
+            <h2 id="shop-pwa-install-title">Install PAZ Shop</h2>
+            {shopInstallError ? <p role="alert">{shopInstallError}</p> : null}
+            <p>{/iphone|ipad|ipod/i.test(navigator.userAgent)
+              ? 'In Safari, tap Share, then choose “Add to Home Screen.”'
+              : 'Open your browser menu and choose “Install app” or “Add to Home screen.” If you just opened Shop from another PAZ page, reload Shop and try again.'}</p>
+            <button type="button" onClick={() => setShowShopInstallHelp(false)}>Got it</button>
+          </section>
+        </div>
+      ) : null}
 
       {shopAccountOpen ? (
         <div
@@ -2736,7 +2949,70 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
                 ) : null}
 
                 {shopAccountPage === 'payments' ? <div style={{ padding: '16px', border: `1px solid ${accountThemeColors.border}`, borderRadius: '10px', background: accountThemeColors.surface }}><strong>Secure checkout</strong><p style={{ margin: '8px 0 0', color: accountThemeColors.muted, lineHeight: 1.6 }}>Payment details are handled securely when you check out. PAZ does not store full card numbers in your account.</p></div> : null}
-                {shopAccountPage === 'preferences' ? <div><p style={{ marginTop: 0, color: accountThemeColors.muted }}>Choose a color theme. Your choice is saved to your account and follows you to the PAZ app.</p><div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>{[['sage', 'Sage'], ['sky', 'Sky'], ['sunshine', 'Sunshine'], ['peach', 'Peach'], ['teal', 'Teal'], ['dark', 'Dark mode']].map(([theme, label]) => <button key={theme} type="button" aria-pressed={shopAccountTheme === theme} onClick={() => void chooseShopTheme(theme)} style={{ minHeight: '42px', padding: '0 14px', border: `1px solid ${shopAccountTheme === theme ? accountThemeColors.accent : accountThemeColors.border}`, borderRadius: '9px', background: shopAccountTheme === theme ? accountThemeColors.softAccent : accountThemeColors.card, color: accountThemeColors.text, fontWeight: 800, cursor: 'pointer' }}>{label}</button>)}</div></div> : null}
+                {shopAccountPage === 'preferences' ? (
+                  <div>
+                    <p style={{ marginTop: 0, color: accountThemeColors.muted }}>Choose a color theme. Your choice is saved to your account and follows you to the PAZ app.</p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px' }}>
+                      {[
+                        ['sage', 'Sage'],
+                        ['sky', 'Sky'],
+                        ['sunshine', 'Sunshine'],
+                        ['peach', 'Peach'],
+                        ['teal', 'Teal'],
+                        ['dark', 'Dark mode']
+                      ].map(([theme, label]) => (
+                        <button
+                          key={theme}
+                          type="button"
+                          aria-pressed={shopAccountTheme === theme}
+                          onClick={() => void chooseShopTheme(theme)}
+                          style={{
+                            minHeight: '42px',
+                            padding: '0 14px',
+                            border: `1px solid ${shopAccountTheme === theme ? accountThemeColors.accent : accountThemeColors.border}`,
+                            borderRadius: '9px',
+                            background: shopAccountTheme === theme ? accountThemeColors.softAccent : accountThemeColors.card,
+                            color: accountThemeColors.text,
+                            fontWeight: 800,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <section style={{ marginTop: '22px', padding: '14px', border: `1px solid ${accountThemeColors.border}`, borderRadius: '11px', background: accountThemeColors.surface }}>
+                      <strong style={{ color: accountThemeColors.text }}>Device notifications</strong>
+                      <p style={{ margin: '7px 0 12px', color: accountThemeColors.muted, fontSize: '13px', lineHeight: 1.5 }}>
+                        Receive browser alerts when a vendor or PAZ replies to your product messages, even when Shop is closed.
+                      </p>
+                      {shopAuthSession?.user?.id ? (
+                        <button
+                          type="button"
+                          onClick={() => void toggleShopPushNotifications()}
+                          disabled={shopPushBusy || shopPushStatus === 'checking' || shopPushStatus === 'unsupported'}
+                          style={{
+                            minHeight: '42px',
+                            padding: '0 13px',
+                            border: 0,
+                            borderRadius: '9px',
+                            background: accountThemeColors.accent,
+                            color: '#fff',
+                            fontWeight: 800,
+                            cursor: shopPushBusy ? 'wait' : 'pointer',
+                            opacity: shopPushBusy || shopPushStatus === 'checking' || shopPushStatus === 'unsupported' ? .65 : 1
+                          }}
+                        >
+                          {shopPushBusy ? 'Updating...' : shopPushStatus === 'enabled' ? 'Turn off device notifications' : shopPushStatus === 'checking' ? 'Checking device...' : 'Enable device notifications'}
+                        </button>
+                      ) : (
+                        <p style={{ margin: 0, color: accountThemeColors.muted, fontSize: '12px' }}>Sign in to enable device notifications.</p>
+                      )}
+                      {shopPushStatus === 'blocked' ? <p role="status" style={{ margin: '9px 0 0', color: accountThemeColors.muted, fontSize: '12px' }}>Notifications are blocked in this browser. Allow them in browser settings, then try again.</p> : null}
+                      {shopPushError ? <p role="alert" style={{ margin: '9px 0 0', color: '#9f2424', fontSize: '12px' }}>{shopPushError}</p> : null}
+                    </section>
+                  </div>
+                ) : null}
                 {shopAccountPage === 'support' ? <div style={{ display: 'grid', gap: '10px', color: accountThemeColors.muted }}><p style={{ marginTop: 0 }}>Need help with an order or your account? Contact the PAZ team.</p><a href="mailto:support@pazthrivingtribe.com" style={{ color: accountThemeColors.accent, fontWeight: 800 }}>Email customer support</a><button type="button" onClick={() => navigate('/shop')} style={{ justifySelf: 'start', minHeight: '40px', padding: '0 12px', border: `1px solid ${accountThemeColors.border}`, borderRadius: '8px', background: accountThemeColors.surface, color: accountThemeColors.text, fontWeight: 750, cursor: 'pointer' }}>Browse the shop</button></div> : null}
                 {shopAccountPage === 'about' ? <div style={{ maxWidth: '680px', color: accountThemeColors.muted, lineHeight: 1.7 }}><p style={{ marginTop: 0 }}><strong style={{ color: accountThemeColors.text }}>PAZ Thriving Tribe</strong> brings books, helpful resources, groceries, and gadgets together in one marketplace.</p><p>Explore the shop, manage your customer account, and contact support whenever you need help.</p></div> : null}
               </section>

@@ -5,6 +5,7 @@ import 'aos/dist/aos.css';
 import ProductCover from '../components/ProductCover';
 import { legalDocuments } from '../legalDocuments';
 import { isSupabaseStub, supabase } from '../supabaseClient';
+import { decodeVapidPublicKey } from '../utils/webPush';
 import './PlannerPage.css';
 
 const PLANNER_API_URL = (import.meta.env.VITE_PLANNER_API_URL || '').replace(/\/$/, '');
@@ -154,12 +155,6 @@ function isIosDevice() {
   return /iPad|iPhone|iPod/i.test(navigator.userAgent)
     || (navigator.maxTouchPoints > 1
       && (navigator.platform === 'MacIntel' || /Macintosh/i.test(navigator.userAgent)));
-}
-
-function decodeVapidKey(value) {
-  const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
-  const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
-  return Uint8Array.from(window.atob(padded), (character) => character.charCodeAt(0));
 }
 
 const GOAL_STATUS_OPTIONS = [
@@ -1942,7 +1937,7 @@ function PlannerPage() {
 
       const subscription = currentSubscription || await registration.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: decodeVapidKey(pushPublicKey)
+        applicationServerKey: decodeVapidPublicKey(pushPublicKey)
       });
       const response = await fetch(plannerPushApiUrl, {
         method: 'POST',

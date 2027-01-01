@@ -5,20 +5,47 @@
     <link rel="icon" type="image/png" href="/paz-world/paz-world-logo.png" />
     <script>
       (() => {
+        const shopRoute = window.location.pathname === '/shop' || window.location.pathname.startsWith('/shop/');
         const plannerRoute = window.location.pathname === '/planner' || window.location.pathname.startsWith('/planner/');
+        try {
+          if (window.localStorage.getItem('paz-device-lock-pending') === 'true') {
+            document.documentElement.setAttribute('data-paz-app-locked', 'true');
+          }
+        } catch (error) {
+          console.error('Could not read the PAZ device lock state.', error);
+        }
+        if (window.location.pathname === '/shop') {
+          window.history.replaceState(window.history.state, '', `/shop/${window.location.search}${window.location.hash}`);
+        }
         if (window.location.pathname === '/planner') {
           window.history.replaceState(window.history.state, '', `/planner/${window.location.search}${window.location.hash}`);
         }
         const manifest = document.createElement('link');
         manifest.rel = 'manifest';
-        manifest.href = plannerRoute ? '/planner/manifest.webmanifest' : '/paz-world/manifest.webmanifest';
+        manifest.href = shopRoute ? '/shop/manifest.webmanifest' : plannerRoute ? '/planner/manifest.webmanifest' : '/paz-world/manifest.webmanifest';
         document.head.appendChild(manifest);
         const appleTouchIcon = document.createElement('link');
         appleTouchIcon.rel = 'apple-touch-icon';
-        appleTouchIcon.href = plannerRoute ? '/planner/icon-192.png' : '/paz-world/paz-world-logo.png';
+        appleTouchIcon.href = shopRoute
+          ? '/paz-world/paz-world-pazz-logo-192-v3.png'
+          : plannerRoute ? '/planner/icon-192.png' : '/paz-world/paz-world-logo.png';
         document.head.appendChild(appleTouchIcon);
+        window.pazWorldInstallPrompt = null;
+        window.addEventListener('beforeinstallprompt', (event) => {
+          event.preventDefault();
+          window.pazWorldInstallPrompt = event;
+        });
       })();
     </script>
+    <style>
+      html[data-paz-app-locked="true"]::before {
+        position: fixed;
+        z-index: 2147482000;
+        inset: 0;
+        background: #f4f8f5;
+        content: "";
+      }
+    </style>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <meta name="description" content="Personal growth, coaching and mentoring for women, teens and families in Nigeria. Find caring guidance, youth development programs and practical support." />
     <meta name="robots" content="index, follow" />

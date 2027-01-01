@@ -535,11 +535,11 @@ async function createCroppedAvatar(source, zoom, positionX, positionY) {
 }
 
 export default function SolutionChatPage() {
-  const installPromptRef = useRef(null);
+  const installPromptRef = useRef(window.pazWorldInstallPrompt || null);
   const [showSplash, setShowSplash] = useState(true);
   const [hasStartedWorld, setHasStartedWorld] = useState(false);
   const [showAuthModal, setShowAuthModal] = useState(false);
-  const [canInstall, setCanInstall] = useState(false);
+  const [canInstall, setCanInstall] = useState(() => Boolean(window.pazWorldInstallPrompt));
   const [isInstalled, setIsInstalled] = useState(isPwaInstalled);
   const [showInstallPrompt, setShowInstallPrompt] = useState(!isPwaInstalled());
   const [showInstallHelp, setShowInstallHelp] = useState(false);
@@ -1101,7 +1101,7 @@ export default function SolutionChatPage() {
       if (authModalMode === 'signUp') {
         const fullName = authModalName.trim();
         if (!fullName) throw new Error('Enter your full name.');
-        if (profilePassword.length < 8) throw new Error('Choose a password with at least 8 characters.');
+        if (profilePassword.length < 12) throw new Error('Choose a password with at least 12 characters.');
         if (profilePassword !== authModalConfirmPassword) throw new Error('Your passwords do not match.');
         if (!authModalConsent) throw new Error('Agree to the System Terms and acknowledge the Privacy Policy to create your account.');
 
@@ -1145,6 +1145,31 @@ export default function SolutionChatPage() {
     } catch (error) {
       setProfileError(error?.message || 'Account access failed. Please check your details and try again.');
     } finally {
+      setProfileBusy(false);
+    }
+  };
+
+  const handleGoogleAuth = async () => {
+    setProfileBusy(true);
+    setProfileError('');
+    setProfileNotice('');
+    try {
+      if (isSupabaseStub) throw new Error('Account access is temporarily unavailable until Supabase is configured.');
+      if (authModalMode === 'signUp' && !authModalConsent) {
+        throw new Error('Please agree to the System Terms and acknowledge the Privacy Policy before creating an account.');
+      }
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/paz-world/`,
+          skipBrowserRedirect: true
+        }
+      });
+      if (error) throw error;
+      if (!data?.url) throw new Error('Google sign-in could not be started.');
+      window.location.assign(data.url);
+    } catch (error) {
+      setProfileError(error?.message || 'Google sign-in could not be completed. Please try again.');
       setProfileBusy(false);
     }
   };
@@ -1398,9 +1423,11 @@ export default function SolutionChatPage() {
     const handleInstallPrompt = (event) => {
       event.preventDefault();
       installPromptRef.current = event;
+      window.pazWorldInstallPrompt = event;
       setCanInstall(true);
     };
     const handleInstalled = () => {
+      window.pazWorldInstallPrompt = null;
       setIsInstalled(true);
       setCanInstall(false);
       setShowInstallPrompt(false);
@@ -1409,6 +1436,10 @@ export default function SolutionChatPage() {
 
     window.addEventListener('beforeinstallprompt', handleInstallPrompt);
     window.addEventListener('appinstalled', handleInstalled);
+
+    if (window.pazWorldInstallPrompt) {
+      installPromptRef.current = window.pazWorldInstallPrompt;
+    }
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/paz-world/service-worker.js', { scope: '/paz-world/' })
@@ -1636,6 +1667,7 @@ export default function SolutionChatPage() {
     await installPrompt.prompt();
     const choice = await installPrompt.userChoice;
     installPromptRef.current = null;
+    window.pazWorldInstallPrompt = null;
     setCanInstall(false);
     if (choice.outcome === 'accepted') {
       setShowInstallPrompt(false);
@@ -1770,7 +1802,6 @@ export default function SolutionChatPage() {
           >
             <span>Devotional language</span>
             <strong>{devotionalLanguages.find(({ id }) => id === devotionalLanguage)?.name || 'English'}</strong>
-            <i className={`fa-solid ${isDevotionalLanguagePickerOpen ? 'fa-chevron-up' : 'fa-chevron-down'}`} aria-hidden="true"></i>
           </button>
           {isDevotionalLanguagePickerOpen && (() => {
             const menu = (
@@ -2020,7 +2051,7 @@ export default function SolutionChatPage() {
           {activeSection === 'chat' && selectedCommunityConversation ? (
             <div className="solution-chat-group-heading">
               <button className="solution-chat-back-button" type="button" onClick={() => { stopCommunityRecording(true); setSelectedCommunityId(null); setCommunityAudioUrl(''); setStatusMessage(''); }} aria-label="Back to Community Room">
-                <i className="fa-solid fa-chevron-left" aria-hidden="true"></i>
+                Back
               </button>
               <span className={`solution-chat-group-avatar ${selectedCommunityConversation.color}`} aria-hidden="true">
                 <i className="fa-solid fa-people-group"></i>
@@ -2059,7 +2090,6 @@ export default function SolutionChatPage() {
                 >
                   <span>Bible version</span>
                   <strong>{selectedBibleTranslation.shortName}</strong>
-                  <i className={`fa-solid ${isTranslationPickerOpen ? 'fa-chevron-up' : 'fa-chevron-down'}`} aria-hidden="true"></i>
                 </button>
                 {isTranslationPickerOpen && (() => {
                   const menu = (
@@ -2111,6 +2141,15 @@ export default function SolutionChatPage() {
                 })()}
               </div>
             )}
+            <button
+              className="solution-chat-refresh-button"
+              type="button"
+              aria-label="Refresh PAZ World"
+              title="Refresh PAZ World"
+              onClick={() => window.location.reload()}
+            >
+              <i className="fa-solid fa-rotate-right" aria-hidden="true"></i>
+            </button>
             <div className="solution-chat-notification-menu-wrap" ref={notificationMenuRef}>
               <button
                 className="solution-chat-notification-button"
@@ -2190,12 +2229,12 @@ export default function SolutionChatPage() {
                     <h2>{feature.title}</h2>
                     <p>{feature.description}</p>
                     <button type="button" onClick={() => openSection(feature)}>
-                      Explore feature <i className="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                      Explore feature
                     </button>
                   </div>
                   <div className="solution-chat-promo-controls" aria-label="Promotional slides">
                     <button type="button" onClick={() => showPromo(homePromoIndex - 1)} aria-label="Previous feature">
-                      <i className="fa-solid fa-chevron-left" aria-hidden="true"></i>
+                      Prev
                     </button>
                     {homeFeatures.map((item, index) => (
                       <button
@@ -2208,7 +2247,7 @@ export default function SolutionChatPage() {
                       />
                     ))}
                     <button type="button" onClick={() => showPromo(homePromoIndex + 1)} aria-label="Next feature">
-                      <i className="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                      Next
                     </button>
                   </div>
                 </section>
@@ -2488,7 +2527,6 @@ export default function SolutionChatPage() {
               </div>
               <p>Get personalized guidance, encouragement and support for your goals and challenges.</p>
               <button className="solution-chat-primary-action" type="button" onClick={() => setStatusMessage('Coach chat will be available soon.')}>
-                <i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
                 Chat with Coach
               </button>
             </section>
@@ -2526,7 +2564,7 @@ export default function SolutionChatPage() {
               >
                 <span className="solution-chat-daily-verse-label">TODAY’S VERSE · {selectedBibleTranslation.shortName}</span>
                 <strong>{hasCurrentDailyVerse ? `“${verseOfDay.text.trim()}”` : 'Loading today’s Bible verse…'}</strong>
-                {hasCurrentDailyVerse && <span>{verseOfDay.book_name} {verseOfDay.chapter}:{verseOfDay.verse} <i className="fa-solid fa-arrow-right" aria-hidden="true"></i></span>}
+                {hasCurrentDailyVerse && <span>{verseOfDay.book_name} {verseOfDay.chapter}:{verseOfDay.verse}</span>}
               </button>
             )}
 
@@ -2563,7 +2601,7 @@ export default function SolutionChatPage() {
                         </button>
                       )}
                       <button type="button" onClick={() => setIsBibleBookPickerOpen((open) => !open)} aria-label={isBibleBookPickerOpen ? 'Close book list' : 'Open book list'}>
-                        <i className={`fa-solid ${isBibleBookPickerOpen ? 'fa-chevron-up' : 'fa-chevron-down'}`} aria-hidden="true"></i>
+                        {isBibleBookPickerOpen ? 'Close' : 'Books'}
                       </button>
                     </div>
                     {isBibleBookPickerOpen && (
@@ -2704,7 +2742,7 @@ export default function SolutionChatPage() {
                         disabled={selectedBibleChapter <= 1}
                         aria-label="Previous chapter"
                       >
-                        <i className="fa-solid fa-chevron-left" aria-hidden="true"></i>
+                        Prev
                       </button>
                       <button
                         type="button"
@@ -2717,7 +2755,7 @@ export default function SolutionChatPage() {
                         disabled={selectedBibleChapter >= (bibleBooks.find((book) => book.title === selectedBibleBook)?.chapters ?? selectedBibleChapter)}
                         aria-label="Next chapter"
                       >
-                        <i className="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                        Next
                       </button>
                     </header>
                     <button
@@ -2761,7 +2799,6 @@ export default function SolutionChatPage() {
                     >
                       <i className="fa-solid fa-book-bible" aria-hidden="true"></i>
                       <span>{selectedBibleBook} {selectedBibleVerse}</span>
-                      <i className="fa-solid fa-chevron-up" aria-hidden="true"></i>
                     </button>
                   )}
                 {!selectedBibleBook && !bibleLoading && (
@@ -2988,9 +3025,9 @@ export default function SolutionChatPage() {
 
             <section className="solution-chat-profile-links" aria-label="PAZ World profile options">
               <h2>Your PAZ World</h2>
-              <button type="button" onClick={() => openSection({ id: 'notes' })}><i className="fa-solid fa-bookmark" aria-hidden="true"></i><span><strong>My notes</strong><small>Return to your reflections and prayers</small></span><i className="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-              <button type="button" onClick={() => openSection({ id: 'notifications' })}><i className="fa-regular fa-bell" aria-hidden="true"></i><span><strong>Notifications</strong><small>Daily encouragement and PAZ updates</small></span><i className="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
-              <button type="button" onClick={() => openSection({ id: 'bible' })}><i className="fa-solid fa-book-bible" aria-hidden="true"></i><span><strong>Bible reader</strong><small>Read and explore scripture</small></span><i className="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
+              <button type="button" onClick={() => openSection({ id: 'notes' })}><i className="fa-solid fa-bookmark" aria-hidden="true"></i><span><strong>My notes</strong><small>Return to your reflections and prayers</small></span></button>
+              <button type="button" onClick={() => openSection({ id: 'notifications' })}><i className="fa-regular fa-bell" aria-hidden="true"></i><span><strong>Notifications</strong><small>Daily encouragement and PAZ updates</small></span></button>
+              <button type="button" onClick={() => openSection({ id: 'bible' })}><i className="fa-solid fa-book-bible" aria-hidden="true"></i><span><strong>Bible reader</strong><small>Read and explore scripture</small></span></button>
               <a href="/shop"><i className="fa-solid fa-store" aria-hidden="true"></i><span><strong>PAZ Shop</strong><small>Visit the shop with this same account</small></span><i className="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
             </section>
           </div>
@@ -3089,7 +3126,6 @@ export default function SolutionChatPage() {
               <button key={prompt} type="button" onClick={() => selectQuestion(prompt)}>
                 <i className="fa-solid fa-sparkles" aria-hidden="true"></i>
                 <span>{prompt}</span>
-                <i className="fa-solid fa-arrow-up-right-from-square solution-chat-suggestion-arrow" aria-hidden="true"></i>
               </button>
             ))}
           </div>
@@ -3110,7 +3146,7 @@ export default function SolutionChatPage() {
               <span><i className="fa-solid fa-shield-heart" aria-hidden="true"></i> Your conversation deserves care and respect.</span>
               <button type="submit" disabled={!question.trim() || mentorIsSending} aria-label="Send message">
                 <span>{mentorIsSending ? 'Sending...' : 'Send'}</span>
-                <i className={`fa-solid ${mentorIsSending ? 'fa-spinner fa-spin' : 'fa-arrow-up'}`} aria-hidden="true"></i>
+                {mentorIsSending && <i className="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>}
               </button>
             </div>
           </form>
@@ -3186,7 +3222,7 @@ export default function SolutionChatPage() {
                 autoComplete={authModalMode === 'signUp' ? 'new-password' : 'current-password'}
                 value={profilePassword}
                 onChange={(event) => setProfilePassword(event.target.value)}
-                minLength={authModalMode === 'signUp' ? 8 : undefined}
+                minLength={authModalMode === 'signUp' ? 12 : undefined}
                 required
               />
               {authModalMode === 'signUp' && (
@@ -3198,7 +3234,7 @@ export default function SolutionChatPage() {
                     autoComplete="new-password"
                     value={authModalConfirmPassword}
                     onChange={(event) => setAuthModalConfirmPassword(event.target.value)}
-                    minLength={8}
+                    minLength={12}
                     required
                   />
                 </>
@@ -3216,6 +3252,21 @@ export default function SolutionChatPage() {
               )}
               <button className="solution-chat-primary-action" type="submit" disabled={profileBusy || isSupabaseStub}>
                 {profileBusy ? 'Please wait…' : authModalMode === 'signUp' ? 'Create account' : 'Sign in'}
+              </button>
+              <div className="solution-chat-auth-divider"><span>or</span></div>
+              <button
+                className="solution-chat-google-button"
+                type="button"
+                onClick={() => void handleGoogleAuth()}
+                disabled={profileBusy || isSupabaseStub || (authModalMode === 'signUp' && !authModalConsent)}
+              >
+                <svg viewBox="0 0 48 48" aria-hidden="true">
+                  <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.91 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z" />
+                  <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.77 7.18l7.73 6C44.4 37.96 46.98 31.82 46.98 24.55Z" />
+                  <path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.92 23.92 0 0 0 0 24c0 3.87.93 7.52 2.56 10.78l7.97-6.19Z" />
+                  <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.92-5.8l-7.73-6c-2.13 1.43-4.86 2.27-8.19 2.27-6.26 0-11.57-4.22-13.47-9.91l-7.97 6.19C6.51 42.62 14.62 48 24 48Z" />
+                </svg>
+                Continue with Google
               </button>
               {isSupabaseStub && <p className="solution-chat-profile-hint">Account access is unavailable until Supabase is configured.</p>}
             </form>

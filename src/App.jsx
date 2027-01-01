@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { Routes, Route, Link, Navigate, useLocation, useParams, useNavigate } from 'react-router-dom';
 import { supabase } from './supabaseClient';
+import DeviceAppLockGuard from './components/DeviceAppLockGuard';
 const MaintenancePage = lazy(() => import('./pages/MaintenancePage'));
 const TeensKidsMenu = lazy(() => import('./TeensKidsMenu'));
 const ThriverRegistrationModal = lazy(() => import('./ThriverRegistrationModal'));
@@ -476,6 +477,24 @@ function AppApplication() {
   const location = useLocation();
   useEffect(() => {
     const pathname = location.pathname.replace(/\/+$/, '') || '/';
+    const manifestUrl = pathname === '/shop'
+      ? '/shop/manifest.webmanifest'
+      : pathname === '/planner' || pathname.startsWith('/planner/')
+        ? '/planner/manifest.webmanifest'
+        : '/paz-world/manifest.webmanifest';
+    const manifestLink = document.head.querySelector('link[rel="manifest"]');
+    if (manifestLink && manifestLink.getAttribute('href') !== manifestUrl) {
+      manifestLink.setAttribute('href', manifestUrl);
+    }
+    const appleTouchIcon = document.head.querySelector('link[rel="apple-touch-icon"]');
+    const appleTouchIconUrl = pathname === '/shop' || pathname.startsWith('/shop/')
+      ? '/paz-world/paz-world-pazz-logo-192-v3.png'
+      : pathname === '/planner' || pathname.startsWith('/planner/')
+        ? '/planner/icon-192.png'
+        : '/paz-world/paz-world-logo.png';
+    if (appleTouchIcon && appleTouchIcon.getAttribute('href') !== appleTouchIconUrl) {
+      appleTouchIcon.setAttribute('href', appleTouchIconUrl);
+    }
     const isShopProduct = pathname.startsWith('/shop/');
     const productName = isShopProduct
       ? pathname.split('/').filter(Boolean).at(-1).replace(/[-_]+/g, ' ')
@@ -2492,72 +2511,76 @@ function AppApplication() {
 
   if (isPlannerRoute) {
     return (
-      <Suspense
-        fallback={(
-          <div
-            className="app-preloader-overlay"
-            role="alert"
-            aria-busy="true"
-            style={{
-              position: 'fixed',
-              inset: 0,
-              zIndex: 99999,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: '#f9fdfb',
-              color: '#1b2a27',
-              padding: '1rem'
-            }}
-          >
-            <style>{'@keyframes planner-preloader-spin { to { transform: rotate(360deg); } }'}</style>
+      <>
+        <DeviceAppLockGuard key={session?.user?.id || 'signed-out'} session={session} sessionLoaded={!loading} />
+        <Suspense
+          fallback={(
             <div
-              className="app-preloader-box"
+              className="app-preloader-overlay"
+              role="alert"
+              aria-busy="true"
               style={{
+                position: 'fixed',
+                inset: 0,
+                zIndex: 99999,
                 display: 'flex',
-                flexDirection: 'column',
                 alignItems: 'center',
-                gap: '1rem',
-                padding: '2rem 2.5rem',
-                borderRadius: '24px',
-                background: '#ffffff',
-                boxShadow: '0 24px 80px rgba(0, 0, 0, 0.06)',
-                minWidth: '320px',
-                maxWidth: '92vw',
-                textAlign: 'center',
-                border: '1px solid #dfeee7'
+                justifyContent: 'center',
+                backgroundColor: '#f9fdfb',
+                color: '#1b2a27',
+                padding: '1rem'
               }}
             >
-              <img
-                src="/logo/logomain.png"
-                alt="Paz Thriving Tribe logo"
-                className="app-preloader-logo"
+              <style>{'@keyframes planner-preloader-spin { to { transform: rotate(360deg); } }'}</style>
+              <div
+                className="app-preloader-box"
                 style={{
-                  width: '120px',
-                  height: '120px',
-                  objectFit: 'cover',
-                  borderRadius: '50%',
-                  boxShadow: '0 20px 40px rgba(0, 0, 0, 0.2)',
-                  animation: 'planner-preloader-spin 0.95s linear infinite'
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '1rem',
+                  padding: '2rem 2.5rem',
+                  borderRadius: '24px',
+                  background: '#ffffff',
+                  boxShadow: '0 24px 80px rgba(0, 0, 0, 0.06)',
+                  minWidth: '320px',
+                  maxWidth: '92vw',
+                  textAlign: 'center',
+                  border: '1px solid #dfeee7'
                 }}
-              />
-              <p style={{ margin: 0, fontSize: '0.95rem', lineHeight: '1.6' }}>
-                Preparing your Paz Thriving Tribe experience...
-              </p>
+              >
+                <img
+                  src="/logo/logomain.png"
+                  alt="Paz Thriving Tribe logo"
+                  className="app-preloader-logo"
+                  style={{
+                    width: '120px',
+                    height: '120px',
+                    objectFit: 'cover',
+                    borderRadius: '50%',
+                    boxShadow: '0 20px 40px rgba(0, 0, 0, 0.2)',
+                    animation: 'planner-preloader-spin 0.95s linear infinite'
+                  }}
+                />
+                <p style={{ margin: 0, fontSize: '0.95rem', lineHeight: '1.6' }}>
+                  Preparing your Paz Thriving Tribe experience...
+                </p>
+              </div>
             </div>
-          </div>
-        )}
-      >
-        <>
-          <PlannerPage />
-          <CustomerSupportChat planner />
-        </>
-      </Suspense>
+          )}
+        >
+          <>
+            <PlannerPage />
+            <CustomerSupportChat planner />
+          </>
+        </Suspense>
+      </>
     );
   }
 
   return (
     <>
+      <DeviceAppLockGuard key={session?.user?.id || 'signed-out'} session={session} sessionLoaded={!loading} />
       <style>{`
         :root {
           --bg-main: #f9fdfb;
@@ -5962,7 +5985,7 @@ function AppApplication() {
         )}
 
         {!isAdminRoute && (
-          <Suspense fallback={null}><CustomerSupportChat /></Suspense>
+          <Suspense fallback={null}><CustomerSupportChat pazWorld={location.pathname.startsWith('/paz-world')} /></Suspense>
         )}
 
         {/* Contact Us Section */}

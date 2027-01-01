@@ -465,6 +465,28 @@
   gap: 18px;
 }
 
+.solution-chat-refresh-button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  color: #28466d;
+  background: transparent;
+  font-size: 14px;
+}
+
+.solution-chat-refresh-button:hover {
+  background: #eef4fc;
+}
+
+.solution-chat-refresh-button:focus-visible,
+.solution-chat-google-button:focus-visible {
+  outline: 3px solid #3979d455;
+  outline-offset: 2px;
+}
+
 .solution-chat-notification-button {
   display: grid;
   width: 36px;
@@ -3783,6 +3805,53 @@
 .solution-chat-auth-form .solution-chat-primary-action {
   width: 100%;
   margin-top: 5px;
+}
+
+.solution-chat-auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #8a99ad;
+  font-size: 11px;
+}
+
+.solution-chat-auth-divider::before,
+.solution-chat-auth-divider::after {
+  height: 1px;
+  flex: 1;
+  background: #e2e8f0;
+  content: "";
+}
+
+.solution-chat-google-button {
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  color: #334155;
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.solution-chat-google-button svg {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+}
+
+.solution-chat-google-button:hover:not(:disabled) {
+  background: #f8fafc;
+}
+
+.solution-chat-google-button:disabled {
+  cursor: not-allowed;
+  opacity: .6;
 }
 
 .solution-chat-auth-switch {

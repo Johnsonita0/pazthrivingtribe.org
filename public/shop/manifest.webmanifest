@@ -1,0 +1,27 @@
+{
+  "id": "/shop/",
+  "name": "PAZ Shop",
+  "short_name": "PAZ Shop",
+  "description": "Shop PAZ books, digital resources, and marketplace products.",
+  "start_url": "/shop/",
+  "scope": "/shop/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#145c3a",
+  "categories": ["shopping", "lifestyle"],
+  "icons": [
+    {
+      "src": "/paz-world/paz-world-pazz-logo-192-v3.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/paz-world/paz-world-pazz-logo-512-v3.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

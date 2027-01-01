@@ -15,7 +15,7 @@ const chatTips = [
 
 const whatsappUrl = 'https://wa.me/2348037383820';
 
-export default function CustomerSupportChat({ planner = false }) {
+export default function CustomerSupportChat({ planner = false, pazWorld = false }) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState('mentor');
   const [messages, setMessages] = useState([welcomeMessage]);
@@ -124,7 +124,7 @@ export default function CustomerSupportChat({ planner = false }) {
   };
 
   return (
-    <div className={`mentor-chat-widget${planner ? ' is-planner' : ''}`}>
+    <div className={`mentor-chat-widget${planner ? ' is-planner' : ''}${pazWorld ? ' is-paz-world' : ''}`}>
       {open && (
         <section className="mentor-chat-panel" aria-labelledby="mentor-chat-title">
           <header className="mentor-chat-header">
