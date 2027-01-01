@@ -2458,15 +2458,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     setShopAuthError('');
     setShopAuthNotice('');
     const useDesktopPwaPopup = provider === 'google' && isShopPwaStandalone();
-    const oauthPopup = useDesktopPwaPopup
-      ? window.open('about:blank', `paz-shop-google-auth-${Date.now()}`, 'popup=yes,width=520,height=720,left=120,top=80')
-      : null;
-    if (useDesktopPwaPopup && !oauthPopup) {
-      setShopAuthError('Allow pop-ups for PAZ Shop, then try Google sign-in again.');
-      setShopAuthBusy(false);
-      setShopAuthAction('');
-      return;
-    }
+    const oauthPopupName = `paz-shop-google-auth-${Date.now()}`;
     try {
       if (isSupabaseStub) throw new Error('Customer accounts are unavailable because Supabase is not configured.');
       if (shopAuthMode === 'signUp' && shopAuthPassword.length < 12) {
@@ -2597,8 +2589,9 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       });
       if (error) throw error;
       if (!data.url) throw new Error(`${provider} sign-in could not be started.`);
-      if (oauthPopup) {
-        oauthPopup.location.replace(data.url);
+      if (useDesktopPwaPopup) {
+        const oauthPopup = window.open(data.url, oauthPopupName, 'popup=yes,width=520,height=720,left=120,top=80');
+        if (!oauthPopup) window.location.assign(data.url);
       } else {
         window.location.assign(data.url);
       }
