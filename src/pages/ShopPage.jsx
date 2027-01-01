@@ -666,6 +666,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   const [calculatorCurrency, setCalculatorCurrency] = useState('NGN');
   const [currencyRatesToNgn, setCurrencyRatesToNgn] = useState(fallbackCurrencyRatesToNgn);
   const [cartFlights, setCartFlights] = useState([]);
+  const [addingToCartProductIds, setAddingToCartProductIds] = useState([]);
   const cartButtonRef = useRef(null);
   const fireworksCanvasRef = useRef(null);
   const fireworksControllerRef = useRef(null);
@@ -716,6 +717,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   const [shopAuthConsent, setShopAuthConsent] = useState(false);
   const [shopLegalPolicy, setShopLegalPolicy] = useState(null);
   const [shopAuthBusy, setShopAuthBusy] = useState(false);
+  const [shopAuthAction, setShopAuthAction] = useState('');
   const [shopAuthError, setShopAuthError] = useState('');
   const [shopAuthNotice, setShopAuthNotice] = useState('');
   const [shopPushStatus, setShopPushStatus] = useState('checking');
@@ -1620,6 +1622,8 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
 
   const addToCart = (product, event) => {
     event?.stopPropagation?.();
+    if (addingToCartProductIds.includes(product.id)) return;
+
     const availability = getProductAvailability(product, Date.now());
     if (!availability.available) {
       if (availability.reason === 'not-released') {
@@ -1654,6 +1658,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       setCheckoutForm({ name: '', email: '', countryCode: 'NG', phoneNumber: '', notes: '' });
     }
 
+    setAddingToCartProductIds((current) => current.includes(product.id) ? current : [...current, product.id]);
     void playCartFlightSound();
 
     const originalTarget = event?.currentTarget?.getBoundingClientRect?.();
@@ -1712,6 +1717,8 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
 
     const cartUpdateDelay = window.setTimeout(() => {
       setCartReminderVisible(false);
+      setAddingToCartProductIds((current) => current.filter((productId) => productId !== product.id));
+      setSelectedProduct((current) => current?.id === product.id ? null : current);
       setCart((current) => {
         const existing = current.find((item) => item.id === product.id);
         const newCart = existing
@@ -1734,6 +1741,14 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       window.clearTimeout(cartUpdateDelay);
     }, animationDuration + 50);
   };
+
+  const getCartProcessingIcon = (product) => (
+    product.vendorType === 'groceries'
+      ? 'fa-basket-shopping fa-bounce'
+      : product.vendorType === 'gadgets'
+        ? 'fa-mobile-screen-button fa-bounce'
+        : 'fa-cart-shopping fa-bounce'
+  );
 
   const checkoutProduct = (product) => {
     const availability = getProductAvailability(product, Date.now());
@@ -2269,7 +2284,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
           ...(isPhone ? { phone: identifier.replace(/[\s()-]/g, '') } : { email: identifier.toLowerCase() }),
           password: shopAuthPassword,
           options: {
-            ...(isPhone ? {} : { emailRedirectTo: `${window.location.origin}/shop?account=customer-confirmed` }),
+            ...(isPhone ? {} : { emailRedirectTo: new URL('/shop/', window.location.origin).toString() }),
             data: {
               full_name: shopAuthName.trim(),
               first_name: shopAuthName.trim().split(/\s+/)[0] || '',
@@ -2311,6 +2326,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       setShopAuthError(error?.message || 'Unable to complete account sign-in. Please try again.');
     } finally {
       setShopAuthBusy(false);
+      setShopAuthAction('');
     }
   };
   const resetShopPassword = async () => {
@@ -2325,6 +2341,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       return;
     }
     setShopAuthBusy(true);
+    setShopAuthAction('reset');
     try {
       const redirectTo = new URL('/shop', window.location.origin).toString();
       const { error } = await supabase.auth.resetPasswordForEmail(shopAuthEmail.trim().toLowerCase(), { redirectTo });
@@ -2334,10 +2351,12 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       setShopAuthError(error?.message || 'Unable to send a password reset link. Please try again.');
     } finally {
       setShopAuthBusy(false);
+      setShopAuthAction('');
     }
   };
   const signOutShopAccount = async () => {
     setShopAuthBusy(true);
+    setShopAuthAction('signOut');
     setShopAuthError('');
     try {
       const { error } = await supabase.auth.signOut();
@@ -2350,6 +2369,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       setShopAuthError(error?.message || 'Unable to sign out. Please try again.');
     } finally {
       setShopAuthBusy(false);
+      setShopAuthAction('');
     }
   };
   const signInWithShopProvider = async (provider) => {
@@ -2358,6 +2378,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       return;
     }
     setShopAuthBusy(true);
+    setShopAuthAction(provider);
     setShopAuthError('');
     setShopAuthNotice('');
     try {
@@ -2368,7 +2389,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider,
         options: {
-          redirectTo: `${window.location.origin}/shop/?account=customer-confirmed`,
+          redirectTo: new URL('/shop/', window.location.origin).toString(),
           skipBrowserRedirect: true
         }
       });
@@ -2378,6 +2399,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     } catch (error) {
       setShopAuthError(error?.message || `${provider} sign-in could not be completed.`);
       setShopAuthBusy(false);
+      setShopAuthAction('');
     }
   };
   const openShopAccountPage = useCallback((page) => {
@@ -2955,7 +2977,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
                   <strong style={{ display: 'block', color: '#2e2a26', fontSize: '14px' }}>{shopUserName}</strong>
                   {shopUser.email ? <span style={{ display: 'block', marginTop: '4px', color: '#665f5a', fontSize: '12px', overflowWrap: 'anywhere' }}>{shopUser.email}</span> : null}
                 </div>
-                <button type="button" onClick={() => void signOutShopAccount()} disabled={shopAuthBusy} style={{ minHeight: '46px', border: 0, borderRadius: '9px', background: '#356656', color: '#fff', fontWeight: 800, cursor: shopAuthBusy ? 'wait' : 'pointer' }}>{shopAuthBusy ? 'Please wait…' : 'Sign out'}</button>
+                <button type="button" onClick={() => void signOutShopAccount()} disabled={shopAuthBusy} aria-busy={shopAuthAction === 'signOut'} style={{ minHeight: '46px', border: 0, borderRadius: '9px', background: '#356656', color: '#fff', fontWeight: 800, cursor: shopAuthBusy ? 'wait' : 'pointer' }}>{shopAuthBusy ? <><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> Please wait…</> : 'Sign out'}</button>
               </div>
             ) : (
               <form onSubmit={(event) => void submitShopAuth(event)} style={{ display: 'grid', gap: '12px', marginTop: '20px' }}>
@@ -2994,7 +3016,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
                       <input type="checkbox" checked={shopAuthRemember} onChange={(event) => setShopAuthRemember(event.target.checked)} />
                       Remember me
                     </label>
-                    <button type="button" onClick={() => void resetShopPassword()} disabled={shopAuthBusy || isSupabaseStub} style={{ border: 0, background: 'transparent', color: '#356656', fontSize: '12px', fontWeight: 800, cursor: shopAuthBusy || isSupabaseStub ? 'not-allowed' : 'pointer' }}>Forgot password?</button>
+                    <button type="button" onClick={() => void resetShopPassword()} disabled={shopAuthBusy || isSupabaseStub} aria-busy={shopAuthAction === 'reset'} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', border: 0, background: 'transparent', color: '#356656', fontSize: '12px', fontWeight: 800, cursor: shopAuthBusy || isSupabaseStub ? 'not-allowed' : 'pointer' }}>{shopAuthAction === 'reset' ? <><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> Sending reset link…</> : 'Forgot password?'}</button>
                   </div>
                 )}
                 {shopAuthMode === 'signUp' ? (
@@ -3003,12 +3025,23 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
                     <span>I agree to the <button type="button" onClick={() => setShopLegalPolicy('terms')} style={{ padding: 0, border: 0, background: 'transparent', color: '#176b3a', font: 'inherit', fontWeight: 800, textDecoration: 'underline', cursor: 'pointer' }}>System Terms</button> and acknowledge the <button type="button" onClick={() => setShopLegalPolicy('privacy')} style={{ padding: 0, border: 0, background: 'transparent', color: '#176b3a', font: 'inherit', fontWeight: 800, textDecoration: 'underline', cursor: 'pointer' }}>Privacy Policy</button>, including how PAZ uses account and order information.</span>
                   </div>
                 ) : null}
-                <button type="submit" disabled={shopAuthBusy || isSupabaseStub || (shopAuthMode === 'signUp' && !shopAuthConsent)} style={{ minHeight: '46px', marginTop: '4px', border: 0, borderRadius: '9px', background: '#356656', color: '#fff', fontWeight: 900, cursor: shopAuthBusy || isSupabaseStub || (shopAuthMode === 'signUp' && !shopAuthConsent) ? 'not-allowed' : 'pointer', opacity: shopAuthBusy || isSupabaseStub || (shopAuthMode === 'signUp' && !shopAuthConsent) ? 0.65 : 1 }}>
-                  {shopAuthBusy ? 'Please wait…' : shopAuthMode === 'signIn' ? 'Sign in' : 'Create account'}
+                <button type="submit" disabled={shopAuthBusy || isSupabaseStub || (shopAuthMode === 'signUp' && !shopAuthConsent)} aria-busy={shopAuthAction === 'account'} style={{ minHeight: '46px', marginTop: '4px', border: 0, borderRadius: '9px', background: '#356656', color: '#fff', fontWeight: 900, cursor: shopAuthBusy || isSupabaseStub || (shopAuthMode === 'signUp' && !shopAuthConsent) ? 'not-allowed' : 'pointer', opacity: shopAuthBusy || isSupabaseStub || (shopAuthMode === 'signUp' && !shopAuthConsent) ? 0.65 : 1 }}>
+                  {shopAuthAction === 'account' ? <><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> {shopAuthMode === 'signIn' ? 'Signing in…' : 'Creating account…'}</> : shopAuthMode === 'signIn' ? 'Sign in' : 'Create account'}
                 </button>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#94a3b8', fontSize: '11px' }}><span style={{ height: '1px', flex: 1, background: '#e2e8f0' }} />or<span style={{ height: '1px', flex: 1, background: '#e2e8f0' }} /></div>
-                <button type="button" onClick={() => void signInWithShopProvider('google')} disabled={shopAuthBusy || isSupabaseStub || (shopAuthMode === 'signUp' && !shopAuthConsent)} style={{ minHeight: '44px', border: '1px solid #cbd5e1', borderRadius: '9px', background: '#fff', color: '#334155', fontWeight: 800, cursor: shopAuthBusy || isSupabaseStub || (shopAuthMode === 'signUp' && !shopAuthConsent) ? 'not-allowed' : 'pointer', opacity: shopAuthMode === 'signUp' && !shopAuthConsent ? 0.65 : 1 }}>G&nbsp;&nbsp; Continue with Google</button>
-                <button type="button" onClick={() => void signInWithShopProvider('facebook')} disabled={shopAuthBusy || isSupabaseStub || (shopAuthMode === 'signUp' && !shopAuthConsent)} style={{ minHeight: '44px', border: '1px solid #cbd5e1', borderRadius: '9px', background: '#fff', color: '#334155', fontWeight: 800, cursor: shopAuthBusy || isSupabaseStub || (shopAuthMode === 'signUp' && !shopAuthConsent) ? 'not-allowed' : 'pointer', opacity: shopAuthMode === 'signUp' && !shopAuthConsent ? 0.65 : 1 }}><span style={{ color: '#1877f2', marginRight: '10px' }}>f</span>Continue with Facebook</button>
+                <button type="button" onClick={() => void signInWithShopProvider('google')} disabled={shopAuthBusy || isSupabaseStub || (shopAuthMode === 'signUp' && !shopAuthConsent)} aria-busy={shopAuthAction === 'google'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', minHeight: '44px', border: '1px solid #cbd5e1', borderRadius: '9px', background: '#fff', color: '#334155', fontWeight: 800, cursor: shopAuthBusy || isSupabaseStub || (shopAuthMode === 'signUp' && !shopAuthConsent) ? 'not-allowed' : 'pointer', opacity: shopAuthMode === 'signUp' && !shopAuthConsent ? 0.65 : 1 }}>
+                  {shopAuthAction === 'google' ? <i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> : <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+                    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.91 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z" />
+                    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.73 7.18l7.74 6c4.52-4.18 7.03-10.34 7.03-17.65Z" />
+                    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-3-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.64 0 20.2 0 24s.92 7.36 2.55 10.78l7.98-6.19Z" />
+                    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.92-5.8l-7.74-6c-2.13 1.43-4.86 2.27-8.18 2.27-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z" />
+                  </svg>}
+                  {shopAuthAction === 'google' ? 'Connecting to Google…' : 'Continue with Google'}
+                </button>
+                <button type="button" onClick={() => void signInWithShopProvider('facebook')} disabled={shopAuthBusy || isSupabaseStub || (shopAuthMode === 'signUp' && !shopAuthConsent)} aria-busy={shopAuthAction === 'facebook'} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px', minHeight: '44px', border: '1px solid #cbd5e1', borderRadius: '9px', background: '#fff', color: '#334155', fontWeight: 800, cursor: shopAuthBusy || isSupabaseStub || (shopAuthMode === 'signUp' && !shopAuthConsent) ? 'not-allowed' : 'pointer', opacity: shopAuthMode === 'signUp' && !shopAuthConsent ? 0.65 : 1 }}>
+                  {shopAuthAction === 'facebook' ? <i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> : <i className="fa-brands fa-facebook-f" aria-hidden="true" style={{ color: '#1877f2', fontSize: '18px' }} />}
+                  {shopAuthAction === 'facebook' ? 'Connecting to Facebook…' : 'Continue with Facebook'}
+                </button>
                 <p style={{ margin: '4px 0 0', textAlign: 'center', color: '#665f5a', fontSize: '12px' }}>
                   {shopAuthMode === 'signIn' ? 'New to PAZ? ' : 'Already have an account? '}
                   <button type="button" onClick={() => { setShopAuthMode((mode) => mode === 'signIn' ? 'signUp' : 'signIn'); setShopAuthConsent(false); setShopAuthConfirmPassword(''); setShopAuthPasswordVisible(false); setShopAuthConfirmPasswordVisible(false); setShopAuthError(''); setShopAuthNotice(''); }} style={{ padding: 0, border: 0, background: 'transparent', color: '#356656', fontWeight: 900, cursor: 'pointer' }}>
@@ -3737,11 +3770,13 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
 
                     {/* Add to Cart Button - Fixed at Bottom */}
                     <button
+                      type="button"
                       onClick={(event) => {
                         event.stopPropagation();
                         addToCart(product, event);
                       }}
-                      disabled={product.inStock === false || Number(product.stockCount || 0) <= 0}
+                      disabled={product.inStock === false || Number(product.stockCount || 0) <= 0 || addingToCartProductIds.includes(product.id)}
+                      aria-busy={addingToCartProductIds.includes(product.id)}
                       style={{
                         width: '100%',
                         background: product.inStock === false || Number(product.stockCount || 0) <= 0 ? '#e5e7eb' : 'linear-gradient(135deg, #FF9900 0%, #FF8C00 100%)',
@@ -3749,7 +3784,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
                         borderRadius: '0',
                         padding: isVerySmallScreen ? '8px 6px' : isSmallScreen ? '9px 8px' : '10px 12px',
                         fontWeight: '600',
-                        cursor: product.inStock === false || Number(product.stockCount || 0) <= 0 ? 'not-allowed' : 'pointer',
+                        cursor: addingToCartProductIds.includes(product.id) ? 'wait' : product.inStock === false || Number(product.stockCount || 0) <= 0 ? 'not-allowed' : 'pointer',
                         fontSize: isVerySmallScreen ? '10px' : isSmallScreen ? '11px' : '13px',
                         color: product.inStock === false || Number(product.stockCount || 0) <= 0 ? '#6b7280' : '#111',
                         transition: 'all 0.2s ease',
@@ -3770,8 +3805,8 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
                         }
                       }}
                     >
-                      <i className={`fa-solid ${getProductAvailability(product, availabilityNow).reason === 'not-released' ? 'fa-bell' : 'fa-cart-plus'}`} style={{ fontSize: '14px' }}></i>
-                      <span>{product.inStock === false || Number(product.stockCount || 0) <= 0 ? 'Sold out' : getProductAvailability(product, availabilityNow).reason === 'not-released' ? 'Notify me' : 'Add to Cart'}</span>
+                      <i className={`fa-solid ${addingToCartProductIds.includes(product.id) ? getCartProcessingIcon(product) : getProductAvailability(product, availabilityNow).reason === 'not-released' ? 'fa-bell' : 'fa-cart-plus'}`} style={{ fontSize: '14px' }}></i>
+                      <span>{addingToCartProductIds.includes(product.id) ? 'Adding to cart…' : product.inStock === false || Number(product.stockCount || 0) <= 0 ? 'Sold out' : getProductAvailability(product, availabilityNow).reason === 'not-released' ? 'Notify me' : 'Add to Cart'}</span>
                     </button>
                   </div>
                 ))}
@@ -4068,7 +4103,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
               {!isProductPage && (
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '12px', flexWrap: 'wrap' }}>
                   <button type="button" onClick={() => { setSelectedProduct(null); navigate(shopUrl); }} style={{ border: '1px solid #cbd5e1', borderRadius: '9px', padding: '11px 18px', background: '#fff', color: '#334155', fontWeight: 700, cursor: 'pointer', flex: isSmallScreen ? '1 1 120px' : '0 0 auto' }}>Close</button>
-                  <button type="button" onClick={(event) => { addToCart(selectedProduct, event); setSelectedProduct(null); }} disabled={selectedProduct.inStock === false || Number(selectedProduct.stockCount || 0) <= 0} style={{ border: 'none', borderRadius: '9px', padding: '11px 18px', background: selectedProduct.inStock === false || Number(selectedProduct.stockCount || 0) <= 0 ? '#e5e7eb' : '#f97316', color: selectedProduct.inStock === false || Number(selectedProduct.stockCount || 0) <= 0 ? '#64748b' : '#fff', fontWeight: 800, cursor: 'pointer', flex: isSmallScreen ? '1 1 160px' : '0 0 auto' }}>{getProductAvailability(selectedProduct, availabilityNow).reason === 'not-released' ? 'Activate release alert' : selectedProduct.isFree ? 'Request product' : 'Add to cart'}</button>
+                  <button type="button" onClick={(event) => { addToCart(selectedProduct, event); }} disabled={selectedProduct.inStock === false || Number(selectedProduct.stockCount || 0) <= 0 || addingToCartProductIds.includes(selectedProduct.id)} aria-busy={addingToCartProductIds.includes(selectedProduct.id)} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '8px', border: 'none', borderRadius: '9px', padding: '11px 18px', background: selectedProduct.inStock === false || Number(selectedProduct.stockCount || 0) <= 0 ? '#e5e7eb' : '#f97316', color: selectedProduct.inStock === false || Number(selectedProduct.stockCount || 0) <= 0 ? '#64748b' : '#fff', fontWeight: 800, cursor: addingToCartProductIds.includes(selectedProduct.id) ? 'wait' : 'pointer', flex: isSmallScreen ? '1 1 160px' : '0 0 auto' }}>{addingToCartProductIds.includes(selectedProduct.id) ? <><i className={`fa-solid ${getCartProcessingIcon(selectedProduct)}`} aria-hidden="true" /> Adding to cart…</> : getProductAvailability(selectedProduct, availabilityNow).reason === 'not-released' ? 'Activate release alert' : selectedProduct.isFree ? 'Request product' : 'Add to cart'}</button>
                 </div>
               )}
             </div>
