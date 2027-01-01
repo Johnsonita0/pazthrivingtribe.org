@@ -928,20 +928,17 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   }, []);
 
   useEffect(() => {
-    const handleOAuthPopupMessage = (event) => {
-      if (event.origin !== window.location.origin || event.data?.type !== 'paz-shop-oauth-success') return;
-      window.location.reload();
-    };
-    window.addEventListener('message', handleOAuthPopupMessage);
-    return () => window.removeEventListener('message', handleOAuthPopupMessage);
-  }, []);
-
-  useEffect(() => {
     if (!shopAuthSession?.user?.id || !window.opener) return;
     const callbackUrl = new URL(window.location.href);
     if (!callbackUrl.searchParams.has('code') && !callbackUrl.searchParams.has('error')) return;
     try {
-      window.opener.postMessage({ type: 'paz-shop-oauth-success' }, window.location.origin);
+      window.opener.postMessage({
+        type: 'paz-shop-oauth-success',
+        session: {
+          access_token: shopAuthSession.access_token,
+          refresh_token: shopAuthSession.refresh_token
+        }
+      }, window.location.origin);
     } catch (error) {
       console.error('Could not return the Google sign-in result to PAZ Shop:', error);
       return;

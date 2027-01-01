@@ -1762,20 +1762,17 @@ function PlannerPage() {
   };
 
   useEffect(() => {
-    const handleOAuthPopupMessage = (event) => {
-      if (event.origin !== window.location.origin || event.data?.type !== 'paz-planner-oauth-success') return;
-      window.location.reload();
-    };
-    window.addEventListener('message', handleOAuthPopupMessage);
-    return () => window.removeEventListener('message', handleOAuthPopupMessage);
-  }, []);
-
-  useEffect(() => {
     if (!session?.user?.id || !window.opener) return;
     const callbackUrl = new URL(window.location.href);
     if (!callbackUrl.searchParams.has('code') && !callbackUrl.searchParams.has('error')) return;
     try {
-      window.opener.postMessage({ type: 'paz-planner-oauth-success' }, window.location.origin);
+      window.opener.postMessage({
+        type: 'paz-planner-oauth-success',
+        session: {
+          access_token: session.access_token,
+          refresh_token: session.refresh_token
+        }
+      }, window.location.origin);
     } catch (error) {
       console.error('Could not return the Planner Google sign-in result:', error);
       return;

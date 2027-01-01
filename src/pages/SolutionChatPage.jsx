@@ -1185,20 +1185,17 @@ export default function SolutionChatPage() {
   };
 
   useEffect(() => {
-    const handleOAuthPopupMessage = (event) => {
-      if (event.origin !== window.location.origin || event.data?.type !== 'paz-world-oauth-success') return;
-      window.location.reload();
-    };
-    window.addEventListener('message', handleOAuthPopupMessage);
-    return () => window.removeEventListener('message', handleOAuthPopupMessage);
-  }, []);
-
-  useEffect(() => {
     if (!profileSession?.user?.id || !window.opener) return;
     const callbackUrl = new URL(window.location.href);
     if (!callbackUrl.searchParams.has('code') && !callbackUrl.searchParams.has('error')) return;
     try {
-      window.opener.postMessage({ type: 'paz-world-oauth-success' }, window.location.origin);
+      window.opener.postMessage({
+        type: 'paz-world-oauth-success',
+        session: {
+          access_token: profileSession.access_token,
+          refresh_token: profileSession.refresh_token
+        }
+      }, window.location.origin);
     } catch (error) {
       console.error('Could not return the PAZ World Google sign-in result:', error);
       return;

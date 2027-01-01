@@ -527,6 +527,35 @@ function AppApplication() {
   }, [activePwaAuthScope]);
 
   useEffect(() => {
+    const oauthScopes = {
+      'paz-shop-oauth-success': { scope: 'shop', url: '/shop/?pwa=shop' },
+      'paz-planner-oauth-success': { scope: 'planner', url: '/planner/?pwa=planner' },
+      'paz-world-oauth-success': { scope: 'world', url: '/paz-world/?pwa=world' }
+    };
+    const handleOAuthPopupMessage = async (event) => {
+      if (event.origin !== window.location.origin) return;
+      const target = oauthScopes[event.data?.type];
+      if (!target) return;
+      const accessToken = String(event.data?.session?.access_token || '');
+      const refreshToken = String(event.data?.session?.refresh_token || '');
+      if (accessToken && refreshToken) {
+        try {
+          const { error } = await pwaAuthClients[target.scope].auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken
+          });
+          if (error) throw error;
+        } catch (error) {
+          console.error(`Could not restore the ${target.scope} PWA OAuth session:`, error);
+        }
+      }
+      window.location.assign(target.url);
+    };
+    window.addEventListener('message', handleOAuthPopupMessage);
+    return () => window.removeEventListener('message', handleOAuthPopupMessage);
+  }, []);
+
+  useEffect(() => {
     const pathname = location.pathname.replace(/\/+$/, '') || '/';
     const manifestUrl = pathname === '/shop'
       ? '/shop/manifest.webmanifest'
