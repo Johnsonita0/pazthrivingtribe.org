@@ -127,6 +127,34 @@ function DeviceAppLockGuard({ session, sessionLoaded, authClient = supabase }) {
   const [legacyPinVerified, setLegacyPinVerified] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState('');
+
+  useEffect(() => {
+    const metadataAvatarUrl = String(user?.user_metadata?.avatar_url
+      || user?.user_metadata?.picture
+      || user?.user_metadata?.photo_url
+      || '').trim();
+    setAvatarUrl(metadataAvatarUrl);
+    if (!userId) return undefined;
+    let active = true;
+    authClient.from('customer_profiles')
+      .select('avatar_url')
+      .eq('id', userId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) {
+          console.error('Could not load the device lock profile picture:', error);
+          return;
+        }
+        const profileAvatarUrl = String(data?.avatar_url || '').trim();
+        if (profileAvatarUrl) setAvatarUrl(profileAvatarUrl);
+      })
+      .catch((error) => {
+        if (active) console.error('Could not load the device lock profile picture:', error);
+      });
+    return () => { active = false; };
+  }, [authClient, userId, user?.user_metadata?.avatar_url, user?.user_metadata?.picture, user?.user_metadata?.photo_url]);
 
   useEffect(() => {
     const nextLockState = getInitialState(userId);
@@ -368,8 +396,17 @@ function DeviceAppLockGuard({ session, sessionLoaded, authClient = supabase }) {
 
   return (
     <div className="device-app-lock-backdrop">
-      <section className="device-app-lock-card" role="dialog" aria-modal="true" aria-labelledby="device-lock-title">
-        <div className="device-app-lock-brand" aria-hidden="true">PAZ</div>
+      <section className={`device-app-lock-card${shouldShowUnlock ? ' is-unlock' : ''}`} role="dialog" aria-modal="true" aria-labelledby="device-lock-title">
+        {shouldShowUnlock && avatarUrl ? (
+          <img
+            className="device-app-lock-avatar"
+            src={avatarUrl}
+            alt=""
+            onError={() => setAvatarUrl('')}
+          />
+        ) : (
+          <div className="device-app-lock-brand" aria-hidden="true">PAZ</div>
+        )}
         {shouldShowSetup ? (
           <>
             <h1 id="device-lock-title">Protect this device</h1>
