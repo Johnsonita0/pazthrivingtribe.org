@@ -30,6 +30,16 @@
           ? '/paz-world/paz-world-pazz-logo-192-v3.png'
           : plannerRoute ? '/planner/icon-192.png' : '/paz-world/paz-world-logo.png';
         document.head.appendChild(appleTouchIcon);
+        const appleWebAppTitle = document.createElement('meta');
+        appleWebAppTitle.name = 'apple-mobile-web-app-title';
+        appleWebAppTitle.content = shopRoute
+          ? 'PAZ Shop'
+          : plannerRoute
+            ? 'PAZ Planner'
+            : window.location.pathname === '/paz-world' || window.location.pathname.startsWith('/paz-world/')
+              ? 'PAZ World'
+              : 'PAZ Thriving Tribe';
+        document.head.appendChild(appleWebAppTitle);
         window.pazWorldInstallPrompt = null;
         window.addEventListener('beforeinstallprompt', (event) => {
           event.preventDefault();
@@ -47,6 +57,8 @@
       }
     </style>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="description" content="Personal growth, coaching and mentoring for women, teens and families in Nigeria. Find caring guidance, youth development programs and practical support." />
     <meta name="robots" content="index, follow" />
     <meta name="theme-color" content="#061947" />

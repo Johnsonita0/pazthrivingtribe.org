@@ -495,6 +495,17 @@ function AppApplication() {
     if (appleTouchIcon && appleTouchIcon.getAttribute('href') !== appleTouchIconUrl) {
       appleTouchIcon.setAttribute('href', appleTouchIconUrl);
     }
+    const appleWebAppTitle = document.head.querySelector('meta[name="apple-mobile-web-app-title"]');
+    const appleWebAppTitleContent = pathname === '/shop' || pathname.startsWith('/shop/')
+      ? 'PAZ Shop'
+      : pathname === '/planner' || pathname.startsWith('/planner/')
+        ? 'PAZ Planner'
+        : pathname === '/paz-world' || pathname.startsWith('/paz-world/')
+          ? 'PAZ World'
+          : 'PAZ Thriving Tribe';
+    if (appleWebAppTitle && appleWebAppTitle.getAttribute('content') !== appleWebAppTitleContent) {
+      appleWebAppTitle.setAttribute('content', appleWebAppTitleContent);
+    }
     const isShopProduct = pathname.startsWith('/shop/');
     const productName = isShopProduct
       ? pathname.split('/').filter(Boolean).at(-1).replace(/[-_]+/g, ' ')

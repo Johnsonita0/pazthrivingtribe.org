@@ -47,6 +47,8 @@ const phoneCountries = getCountries().map((code) => ({
 }));
 const fallbackCurrencyRatesToNgn = { NGN: 1, USD: 1500, GBP: 1900, EUR: 1650, GHS: 95, KES: 11, ZAR: 85 };
 const currencySymbols = { NGN: '₦', USD: '$', GBP: '£', EUR: '€', GHS: 'GH₵', KES: 'KSh', ZAR: 'R' };
+const isShopIosDevice = () => /iphone|ipad|ipod/i.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const requestShopPush = async (accessToken, method = 'GET', body, endpoint) => {
   const url = new URL('/api/shop-push', window.location.origin);
   if (method === 'GET' && endpoint) url.searchParams.set('endpoint', endpoint);
@@ -2730,7 +2732,9 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       {showShopInstallBanner && !shopAppInstalled ? (
         <aside className="shop-pwa-install-banner" aria-label="Install PAZ Shop">
           <span><strong>PAZ Shop, on your home screen</strong><small>Install for a faster, app-like shopping experience.</small></span>
-          <button type="button" onClick={() => void handleShopInstall()}>{canInstallShop ? 'Install' : 'How to install'}</button>
+          <button type="button" onClick={() => void handleShopInstall()}>
+            {canInstallShop ? 'Install' : isShopIosDevice() ? 'Add to Home Screen' : 'How to install'}
+          </button>
           <button type="button" aria-label="Dismiss install invitation" onClick={() => setShowShopInstallBanner(false)}>×</button>
         </aside>
       ) : null}
@@ -2743,8 +2747,8 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
             <button type="button" aria-label="Close install instructions" onClick={() => setShowShopInstallHelp(false)}>×</button>
             <h2 id="shop-pwa-install-title">Install PAZ Shop</h2>
             {shopInstallError ? <p role="alert">{shopInstallError}</p> : null}
-            <p>{/iphone|ipad|ipod/i.test(navigator.userAgent)
-              ? 'In Safari, tap Share, then choose “Add to Home Screen.”'
+            <p>{isShopIosDevice()
+              ? 'In Safari, tap Share, then choose “Add to Home Screen.” In other iPhone or iPad browsers, open the browser menu and choose “Add to Home Screen.”'
               : 'Open your browser menu and choose “Install app” or “Add to Home screen.” If you just opened Shop from another PAZ page, reload Shop and try again.'}</p>
             <button type="button" onClick={() => setShowShopInstallHelp(false)}>Got it</button>
           </section>
