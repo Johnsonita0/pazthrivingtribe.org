@@ -2459,7 +2459,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     setShopAuthNotice('');
     const useDesktopPwaPopup = provider === 'google' && isShopPwaStandalone();
     const oauthPopup = useDesktopPwaPopup
-      ? window.open('', `paz-shop-google-auth-${Date.now()}`, 'popup=yes,width=520,height=720,left=120,top=80')
+      ? window.open('about:blank', `paz-shop-google-auth-${Date.now()}`, 'popup=yes,width=520,height=720,left=120,top=80')
       : null;
     if (useDesktopPwaPopup && !oauthPopup) {
       setShopAuthError('Allow pop-ups for PAZ Shop, then try Google sign-in again.');
@@ -2598,7 +2598,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       if (error) throw error;
       if (!data.url) throw new Error(`${provider} sign-in could not be started.`);
       if (oauthPopup) {
-        oauthPopup.location.assign(data.url);
+        oauthPopup.location.replace(data.url);
       } else {
         window.location.assign(data.url);
       }

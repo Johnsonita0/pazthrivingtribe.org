@@ -1155,7 +1155,7 @@ export default function SolutionChatPage() {
     setProfileNotice('');
     const useDesktopPwaPopup = isPwaInstalled();
     const oauthPopup = useDesktopPwaPopup
-      ? window.open('', `paz-world-google-auth-${Date.now()}`, 'popup=yes,width=520,height=720,left=120,top=80')
+      ? window.open('about:blank', `paz-world-google-auth-${Date.now()}`, 'popup=yes,width=520,height=720,left=120,top=80')
       : null;
     if (useDesktopPwaPopup && !oauthPopup) {
       setProfileError('Allow pop-ups for PAZ World, then try Google sign-in again.');
@@ -1176,7 +1176,7 @@ export default function SolutionChatPage() {
       });
       if (error) throw error;
       if (!data?.url) throw new Error('Google sign-in could not be started.');
-      if (oauthPopup) oauthPopup.location.assign(data.url);
+      if (oauthPopup) oauthPopup.location.replace(data.url);
       else window.location.assign(data.url);
     } catch (error) {
       setProfileError(error?.message || 'Google sign-in could not be completed. Please try again.');

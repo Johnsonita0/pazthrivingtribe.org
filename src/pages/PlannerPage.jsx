@@ -1730,7 +1730,7 @@ function PlannerPage() {
     savePendingAccountWelcome({ year: DEFAULT_PLAN_YEAR, provider: 'google' });
     const useDesktopPwaPopup = isPlannerInstalled();
     const oauthPopup = useDesktopPwaPopup
-      ? window.open('', `paz-planner-google-auth-${Date.now()}`, 'popup=yes,width=520,height=720,left=120,top=80')
+      ? window.open('about:blank', `paz-planner-google-auth-${Date.now()}`, 'popup=yes,width=520,height=720,left=120,top=80')
       : null;
     if (useDesktopPwaPopup && !oauthPopup) {
       clearPendingAccountWelcome();
@@ -1751,7 +1751,7 @@ function PlannerPage() {
         }
       });
       if (error) throw error;
-      if (data?.url && oauthPopup) oauthPopup.location.assign(data.url);
+      if (data?.url && oauthPopup) oauthPopup.location.replace(data.url);
       else if (data?.url) window.location.assign(data.url);
       else throw new Error('Google sign-in could not be started.');
     } catch (error) {
