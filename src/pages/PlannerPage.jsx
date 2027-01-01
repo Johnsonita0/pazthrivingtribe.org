@@ -12,6 +12,30 @@ const plannerApiUrl = `${PLANNER_API_URL}/api/planner-data`;
 const plannerPushApiUrl = `${PLANNER_API_URL}/api/planner-push`;
 const plannerAccountWelcomeApiUrl = `${PLANNER_API_URL}/api/planner-account-welcome`;
 const plannerMemoryVerseApiUrl = `${PLANNER_API_URL}/api/planner-memory-verse`;
+let plannerSessionRefreshPromise;
+
+async function fetchPlannerData(url, accessToken, options = {}) {
+  const sendRequest = (token) => fetch(url, {
+    ...options,
+    headers: { ...options.headers, Authorization: `Bearer ${token}` }
+  });
+  let response = await sendRequest(accessToken);
+  if (response.status !== 401) return response;
+
+  if (!plannerSessionRefreshPromise) {
+    plannerSessionRefreshPromise = supabase.auth.refreshSession()
+      .finally(() => { plannerSessionRefreshPromise = null; });
+  }
+  const { data, error } = await plannerSessionRefreshPromise;
+  const refreshedToken = data?.session?.access_token;
+  if (error || !refreshedToken) {
+    throw new Error('Your planner session expired. Sign in again to continue.');
+  }
+
+  response = await sendRequest(refreshedToken);
+  return response;
+}
+
 const DEFAULT_PLAN_YEAR = new Date().getFullYear();
 const IDLE_SIGN_OUT_MS = 30 * 60 * 1000;
 const PENDING_ACCOUNT_WELCOME_KEY = 'paz-planner-pending-account-welcome';
@@ -1232,9 +1256,7 @@ function PlannerPage() {
     let active = true;
     const loadYears = async () => {
       try {
-        const response = await fetch(plannerApiUrl, {
-          headers: { Authorization: `Bearer ${session.access_token}` }
-        });
+        const response = await fetchPlannerData(plannerApiUrl, session.access_token);
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || `Planner service returned ${response.status}.`);
         const years = [...new Set((Array.isArray(result.years) ? result.years : [])
@@ -1248,8 +1270,9 @@ function PlannerPage() {
       } catch (error) {
         if (active) {
           console.error('Could not list planner years:', error);
-          setAuthError('Could not load your annual plans right now. Please try again.');
-          queueNotification(`years-error-${userId}`, 'Plans could not load', 'Please try again in a moment.', 'warning');
+          const message = error instanceof Error ? error.message : 'Could not load your annual plans right now. Please try again.';
+          setAuthError(message);
+          queueNotification(`years-error-${userId}`, 'Plans could not load', message, 'warning');
         }
       }
     };
@@ -1274,9 +1297,7 @@ function PlannerPage() {
       try {
         for (const year of years) {
           if (!active) return;
-          const response = await fetch(`${plannerApiUrl}?year=${year}`, {
-            headers: { Authorization: `Bearer ${session.access_token}` }
-          });
+          const response = await fetchPlannerData(`${plannerApiUrl}?year=${year}`, session.access_token);
           const result = await response.json();
           if (!response.ok) throw new Error(result.error || `Planner service returned ${response.status}.`);
           if (result.planner) plans.push({ year, planner: normalizePlanner(result.planner) });
@@ -1309,9 +1330,7 @@ function PlannerPage() {
       setYearSetupSaved(false);
       setLifeSetupSaved(false);
       try {
-        const response = await fetch(`${plannerApiUrl}?year=${selectedYear}`, {
-          headers: { Authorization: `Bearer ${session.access_token}` }
-        });
+        const response = await fetchPlannerData(`${plannerApiUrl}?year=${selectedYear}`, session.access_token);
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || `Planner service returned ${response.status}.`);
         if (active) {
@@ -1339,8 +1358,9 @@ function PlannerPage() {
           setLifeSetupSaved(false);
           console.error('Could not load planner:', error);
           setSaveStatus('Your planner needs attention');
-          setAuthError('Could not load your planner right now. Please try again.');
-          queueNotification(`load-error-${selectedYear}`, 'Your plan could not load', 'Please retry loading your plan.', 'warning');
+          const message = error instanceof Error ? error.message : 'Could not load your planner right now. Please try again.';
+          setAuthError(message);
+          queueNotification(`load-error-${selectedYear}`, 'Your plan could not load', message, 'warning');
         }
       }
     };
@@ -1355,12 +1375,9 @@ function PlannerPage() {
       setSaveStatus('Saving your plan…');
       saveQueue.current = saveQueue.current.catch(() => {}).then(async () => {
         try {
-          const response = await fetch(plannerApiUrl, {
+          const response = await fetchPlannerData(plannerApiUrl, session.access_token, {
             method: 'PUT',
-            headers: {
-              Authorization: `Bearer ${session.access_token}`,
-              'Content-Type': 'application/json'
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ year: selectedYear, planner })
           });
           const result = await response.json();
@@ -1504,12 +1521,9 @@ function PlannerPage() {
     setSaveStatus(`Saving your ${year} draft…`);
 
     const saveRequest = saveQueue.current.catch(() => {}).then(async () => {
-      const response = await fetch(plannerApiUrl, {
+      const response = await fetchPlannerData(plannerApiUrl, session.access_token, {
         method: 'PUT',
-        headers: {
-          Authorization: `Bearer ${session.access_token}`,
-          'Content-Type': 'application/json'
-        },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ year, planner: draft })
       });
       const result = await response.json();
