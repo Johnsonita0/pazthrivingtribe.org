@@ -135,6 +135,7 @@ html[data-paz-app-locked="true"]::before {
   width: min(100%, 260px);
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 9px;
+  margin-inline: auto;
 }
 
 .device-app-lock-pin-boxes.is-long {
