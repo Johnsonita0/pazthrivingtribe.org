@@ -560,7 +560,8 @@ function AppApplication() {
     const code = callbackUrl.searchParams.get('code');
     if (!code || callbackUrl.pathname !== '/') return;
     let active = true;
-    const markerScope = (() => {
+    const queryScope = callbackUrl.searchParams.get('oauth_scope') || '';
+    const markerScope = queryScope || (() => {
       try {
         return window.localStorage.getItem('paz-oauth-pwa-scope') || '';
       } catch {
@@ -572,16 +573,27 @@ function AppApplication() {
       planner: '/planner/?pwa=planner',
       world: '/paz-world/?pwa=world'
     };
-    const target = scopeTargets[markerScope];
+    const scopeMessageTypes = {
+      shop: 'paz-shop-oauth-success',
+      planner: 'paz-planner-oauth-success',
+      world: 'paz-world-oauth-success'
+    };
+    let target = scopeTargets[markerScope];
+    if (markerScope === 'planner') {
+      const plannerTarget = new URL('/planner/?pwa=planner', window.location.origin);
+      const year = callbackUrl.searchParams.get('year');
+      const mentorStep = callbackUrl.searchParams.get('mentorStep');
+      if (year) plannerTarget.searchParams.set('year', year);
+      if (mentorStep) plannerTarget.searchParams.set('mentorStep', mentorStep);
+      target = `${plannerTarget.pathname}${plannerTarget.search}`;
+    }
+    if (!target) return;
     const exchange = async () => {
+      let exchangedSession = null;
       try {
-        if (target) {
-          const { error } = await pwaAuthClients[markerScope].auth.exchangeCodeForSession(code);
-          if (error) throw error;
-        } else {
-          const { error } = await supabase.auth.exchangeCodeForSession(code);
-          if (error) throw error;
-        }
+        const { data, error } = await pwaAuthClients[markerScope].auth.exchangeCodeForSession(code);
+        if (error) throw error;
+        exchangedSession = data?.session || null;
       } catch (error) {
         console.error('Could not complete the PAZ OAuth callback:', error);
       } finally {
@@ -591,7 +603,20 @@ function AppApplication() {
         } catch (error) {
           console.error('Could not clear the PAZ OAuth scope marker:', error);
         }
-        window.location.assign(target || '/');
+        if (window.opener && exchangedSession?.access_token && exchangedSession?.refresh_token) {
+          try {
+            window.opener.postMessage({
+              type: scopeMessageTypes[markerScope],
+              session: {
+                access_token: exchangedSession.access_token,
+                refresh_token: exchangedSession.refresh_token
+              }
+            }, window.location.origin);
+          } catch (error) {
+            console.error('Could not return the PWA OAuth session to the opener:', error);
+          }
+        }
+        window.location.assign(target);
       }
     };
     void exchange();

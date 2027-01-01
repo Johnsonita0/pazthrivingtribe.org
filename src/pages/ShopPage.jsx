@@ -2589,7 +2589,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       const { data, error } = await shopSupabase.auth.signInWithOAuth({
         provider,
         options: {
-          redirectTo: new URL('/shop/', window.location.origin).toString(),
+          redirectTo: new URL('/?oauth_scope=shop', window.location.origin).toString(),
           skipBrowserRedirect: true
         }
       });

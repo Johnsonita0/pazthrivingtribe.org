@@ -1167,7 +1167,7 @@ export default function SolutionChatPage() {
       const { data, error } = await worldSupabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: `${window.location.origin}/paz-world/`,
+          redirectTo: new URL('/?oauth_scope=world', window.location.origin).toString(),
           skipBrowserRedirect: true
         }
       });

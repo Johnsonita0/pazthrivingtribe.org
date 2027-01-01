@@ -1736,7 +1736,7 @@ function PlannerPage() {
     const useDesktopPwaExternalWindow = isPlannerInstalled();
     try {
       const launchState = getPlannerLaunchState();
-      const redirectUrl = new URL('/planner/', window.location.origin);
+      const redirectUrl = new URL('/?oauth_scope=planner', window.location.origin);
       if (launchState.year) redirectUrl.searchParams.set('year', String(launchState.year));
       if (launchState.step) redirectUrl.searchParams.set('mentorStep', launchState.step);
       const { data, error } = await plannerSupabase.auth.signInWithOAuth({
