@@ -768,8 +768,8 @@
 .planner-notification-prompt .planner-modal-actions { justify-content: center; }
 
 @media (max-width: 760px) {
-  .planner-onboarding { width: calc(100% - 32px); min-height: calc(100vh - 116px); padding: 28px 0 18px; }
-  .planner-onboarding-content { grid-template-columns: 1fr; gap: 12px; align-content: center; justify-items: center; }
+  .planner-onboarding { width: calc(100% - 32px); min-height: 0; justify-content: flex-start; padding: 28px 0 18px; }
+  .planner-onboarding-content { grid-template-columns: 1fr; gap: 12px; align-content: start; justify-items: center; flex: 0 0 auto; }
   .planner-onboarding-copy { width: 100%; max-width: 520px; }
   .planner-onboarding-copy .planner-eyebrow { margin-bottom: 9px; font-size: 8px; }
   .planner-onboarding-copy h1 { font-size: clamp(38px, 11vw, 58px); }
