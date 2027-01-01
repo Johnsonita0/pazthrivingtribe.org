@@ -2457,7 +2457,6 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     setShopAuthAction('account');
     setShopAuthError('');
     setShopAuthNotice('');
-    const useDesktopPwaExternalWindow = provider === 'google' && isShopPwaStandalone();
     try {
       if (isSupabaseStub) throw new Error('Customer accounts are unavailable because Supabase is not configured.');
       if (shopAuthMode === 'signUp' && shopAuthPassword.length < 12) {
@@ -2574,6 +2573,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     setShopAuthAction(provider);
     setShopAuthError('');
     setShopAuthNotice('');
+    const useDesktopPwaExternalWindow = provider === 'google' && isShopPwaStandalone();
     if (provider === 'google') {
       try {
         window.localStorage.setItem('paz-oauth-pwa-scope', 'shop');
