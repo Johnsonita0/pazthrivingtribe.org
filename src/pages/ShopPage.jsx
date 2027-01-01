@@ -598,6 +598,16 @@ function OrderSuccessActions({ onShopMore }) {
 const productPriceLabel = (product) => product.isFree ? 'Free' : `${currencySymbols[product.currency || 'NGN'] || ''}${Number(product.price || 0).toLocaleString()}`;
 
 const productSlug = (product) => encodeURIComponent(String(product?.title || product?.id || 'product').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''));
+const parseCheckoutPhone = (value) => {
+  const rawValue = String(value || '').trim();
+  if (!rawValue) return { countryCode: 'NG', phoneNumber: '' };
+  let parsedPhone = parsePhoneNumberFromString(rawValue);
+  if (!parsedPhone) parsedPhone = parsePhoneNumberFromString(rawValue, 'NG');
+  if (parsedPhone?.country && parsedPhone?.nationalNumber) {
+    return { countryCode: parsedPhone.country, phoneNumber: parsedPhone.nationalNumber };
+  }
+  return { countryCode: 'NG', phoneNumber: rawValue.replace(/\D/g, '') };
+};
 const formatReviewTimestamp = (value) => {
   if (!value) return '';
   const date = new Date(value);
@@ -1814,7 +1824,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       setCheckoutStage('details');
       setPaymentProof(null);
       setPaymentProofFile(null);
-      setCheckoutForm({ name: '', email: '', countryCode: 'NG', phoneNumber: '', notes: '' });
+      setCheckoutForm(getKnownCheckoutDetails());
     }
 
     setAddingToCartProductIds((current) => current.includes(product.id) ? current : [...current, product.id]);
@@ -2746,6 +2756,67 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     || shopUser?.email
     || 'PAZ customer';
   const shopAvatarUrl = shopAuthProfile?.avatar_url || shopUser?.user_metadata?.avatar_url || shopUser?.user_metadata?.picture || '';
+  const getKnownCheckoutDetails = () => {
+    const metadata = shopUser?.user_metadata || {};
+    const profileAddress = shopAuthProfile?.delivery_address && typeof shopAuthProfile.delivery_address === 'object'
+      ? shopAuthProfile.delivery_address
+      : {};
+    const knownName = shopAuthProfile?.full_name
+      || [shopAuthProfile?.first_name, shopAuthProfile?.last_name].filter(Boolean).join(' ')
+      || profileAddress.fullName
+      || shopAddress.fullName
+      || metadata.full_name
+      || metadata.name
+      || '';
+    const knownEmail = shopUser?.email || shopAuthProfile?.email || '';
+    const knownPhone = shopAuthProfile?.phone
+      || shopUser?.phone
+      || metadata.phone
+      || profileAddress.phone
+      || shopAddress.phone
+      || '';
+    const phoneDetails = parseCheckoutPhone(knownPhone);
+    return {
+      name: knownName,
+      email: knownEmail,
+      countryCode: phoneDetails.countryCode,
+      phoneNumber: phoneDetails.phoneNumber,
+      notes: ''
+    };
+  };
+  useEffect(() => {
+    if (!shopUser) return;
+    const knownDetails = getKnownCheckoutDetails();
+    setCheckoutForm((current) => {
+      return {
+        ...current,
+        name: current.name.trim() ? current.name : knownDetails.name,
+        email: current.email.trim() ? current.email : knownDetails.email,
+        countryCode: current.phoneNumber
+          ? current.countryCode
+          : current.countryCode === 'NG'
+            ? knownDetails.countryCode
+            : current.countryCode,
+        phoneNumber: current.phoneNumber || knownDetails.phoneNumber
+      };
+    });
+  }, [
+    shopUser?.id,
+    shopUser?.email,
+    shopUser?.phone,
+    shopUser?.user_metadata?.full_name,
+    shopUser?.user_metadata?.name,
+    shopUser?.user_metadata?.phone,
+    shopAuthProfile?.full_name,
+    shopAuthProfile?.first_name,
+    shopAuthProfile?.last_name,
+    shopAuthProfile?.email,
+    shopAuthProfile?.phone,
+    shopAuthProfile?.delivery_address?.fullName,
+    shopAuthProfile?.delivery_address?.phone,
+    shopAddress.fullName,
+    shopAddress.phone
+  ]);
   const shopProfileMenu = [
     ['account', 'My profile', 'user'],
     ['orders', 'My orders', 'receipt'],
