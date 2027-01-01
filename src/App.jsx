@@ -35,15 +35,6 @@ const getNigeriaDateInfo = () => {
   return { year: dateInfo.year, month: dateInfo.month, day: dateInfo.day };
 };
 
-const whatsappTips = [
-  'Need help today?',
-  'Need support right now?',
-  'Need guidance this week?',
-  'Looking for a caring reply?',
-  'Need help booking a session?',
-  'Need a warm welcome today?'
-];
-
 const knownAdminEmails = new Set([
   'pazthrivingtribe@gmail.com',
   'admin@paztribe.org',
@@ -469,8 +460,6 @@ function AppApplication() {
   const [nigeriaDate, setNigeriaDate] = useState(getNigeriaDateInfo);
   const independenceAnniversary = nigeriaDate.year - 1960;
   const [navOpen, setNavOpen] = useState(false);
-  const [whatsappTipIndex, setWhatsappTipIndex] = useState(0);
-  const [showWhatsappTip, setShowWhatsappTip] = useState(true);
   const [showScrollTop, setShowScrollTop] = useState(false);
   const [activeLegalPolicy, setActiveLegalPolicy] = useState(null);
   const [heroPopupMode, setHeroPopupMode] = useState(null); // 'register' | 'booking' | null
@@ -1485,31 +1474,6 @@ function AppApplication() {
       setFormMetric(services[editTarget].metricCount);
     }
   }, [editTarget, services]);
-
-  const whatsappLink = 'https://wa.me/08037383820';
-
-  useEffect(() => {
-    let showTimer;
-    let hideTimer;
-
-    const cycleTip = () => {
-      setShowWhatsappTip(true);
-      showTimer = window.setTimeout(() => {
-        setShowWhatsappTip(false);
-        hideTimer = window.setTimeout(() => {
-          setWhatsappTipIndex((prev) => (prev + 1) % whatsappTips.length);
-          cycleTip();
-        }, 4000);
-      }, 6000);
-    };
-
-    cycleTip();
-
-    return () => {
-      window.clearTimeout(showTimer);
-      window.clearTimeout(hideTimer);
-    };
-  }, []);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -2586,7 +2550,7 @@ function AppApplication() {
       >
         <>
           <PlannerPage />
-          <CustomerSupportChat />
+          <CustomerSupportChat planner />
         </>
       </Suspense>
     );
@@ -5177,24 +5141,6 @@ function AppApplication() {
           >
             <i className="fa-solid fa-arrow-up"></i>
           </button>
-        )}
-
-        {/* FLOATING WHATSAPP ACTION */}
-        {!isAdminRoute && !isVendorRoute && !isStoreRoute && !isBirthdayRoute && !location.pathname.startsWith('/paz-world') && (
-          <div className="floating-action-shell">
-            <div className={`floating-action-tip ${showWhatsappTip ? 'visible' : ''}`}>
-              {whatsappTips[whatsappTipIndex]}
-            </div>
-            <a
-              href={whatsappLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="floating-action-trigger"
-              aria-label="Chat on WhatsApp"
-            >
-              <i className="fa-brands fa-whatsapp"></i>
-            </a>
-          </div>
         )}
 
         {/* STICKY HEADER NAVIGATION BAR (shared across site and admin pages on mobile) */}

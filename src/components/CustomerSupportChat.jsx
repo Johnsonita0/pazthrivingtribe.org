@@ -6,19 +6,53 @@ const welcomeMessage = {
   content: 'Hi, I’m Mentor Charles. I can help you find your next step, reflect on a goal, or learn more about PAZ. What would you like help with?'
 };
 
-export default function CustomerSupportChat() {
+const chatTips = [
+  'Need help setting a goal? Ask Mentor Charles.',
+  'Want to talk to a person? Open the Team tab.',
+  'Prefer WhatsApp? You can reach PAZ from here.'
+];
+
+const whatsappUrl = 'https://wa.me/2348037383820';
+
+export default function CustomerSupportChat({ planner = false }) {
   const [open, setOpen] = useState(false);
-  const [view, setView] = useState('assistant');
+  const [view, setView] = useState('mentor');
   const [messages, setMessages] = useState([welcomeMessage]);
   const [draft, setDraft] = useState('');
   const [form, setForm] = useState({ name: '', email: '', message: '' });
   const [notice, setNotice] = useState('');
   const [sending, setSending] = useState(false);
+  const [tipIndex, setTipIndex] = useState(chatTips.length - 1);
+  const [tipVisible, setTipVisible] = useState(false);
   const messagesEndRef = useRef(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [messages.length, open, view]);
+
+  useEffect(() => {
+    if (open) return undefined;
+
+    let showTimer;
+    let hideTimer;
+
+    const scheduleTip = () => {
+      showTimer = window.setTimeout(() => {
+        setTipIndex((current) => (current + 1) % chatTips.length);
+        setTipVisible(true);
+        hideTimer = window.setTimeout(() => {
+          setTipVisible(false);
+          scheduleTip();
+        }, 3000);
+      }, 7000);
+    };
+
+    scheduleTip();
+    return () => {
+      window.clearTimeout(showTimer);
+      window.clearTimeout(hideTimer);
+    };
+  }, [open]);
 
   const sendMessage = async (event) => {
     event.preventDefault();
@@ -78,26 +112,37 @@ export default function CustomerSupportChat() {
     }
   };
 
+  const changeView = (nextView) => {
+    setView(nextView);
+    setNotice('');
+  };
+
+  const toggleChat = () => {
+    if (!open) setTipVisible(false);
+    setOpen((current) => !current);
+  };
+
   return (
-    <div className="mentor-chat-widget">
+    <div className={`mentor-chat-widget${planner ? ' is-planner' : ''}`}>
       {open && (
         <section className="mentor-chat-panel" aria-labelledby="mentor-chat-title">
           <header className="mentor-chat-header">
-            <div className="mentor-chat-avatar" aria-hidden="true">MC</div>
+            <img className="mentor-chat-avatar" src="/mentor-charles-robot.png" alt="" />
             <div className="mentor-chat-heading">
               <h2 id="mentor-chat-title">Mentor Charles</h2>
-              <p><span className="mentor-chat-online-dot" /> Here to help</p>
+              <p><span className="mentor-chat-online-dot" aria-hidden="true" /> Here to help</p>
             </div>
-            <button className="mentor-chat-close" type="button" onClick={() => setOpen(false)} aria-label="Close Mentor Charles chat">×</button>
+            <button className="mentor-chat-close" type="button" onClick={toggleChat} aria-label="Close Mentor Charles chat">×</button>
           </header>
 
           <div className="mentor-chat-tabs" role="group" aria-label="Choose help type">
-            <button type="button" aria-pressed={view === 'assistant'} className={view === 'assistant' ? 'is-active' : ''} onClick={() => { setView('assistant'); setNotice(''); }}>Ask Mentor Charles</button>
-            <button type="button" aria-pressed={view === 'support'} className={view === 'support' ? 'is-active' : ''} onClick={() => { setView('support'); setNotice(''); }}>Contact our team</button>
+            <button type="button" aria-pressed={view === 'mentor'} className={view === 'mentor' ? 'is-active' : ''} onClick={() => changeView('mentor')}>Mentor Charles</button>
+            <button type="button" aria-pressed={view === 'team'} className={view === 'team' ? 'is-active' : ''} onClick={() => changeView('team')}>Team</button>
+            <button type="button" aria-pressed={view === 'whatsapp'} className={view === 'whatsapp' ? 'is-active' : ''} onClick={() => changeView('whatsapp')}>WhatsApp</button>
           </div>
 
           <div className="mentor-chat-tab-panel">
-            {view === 'assistant' ? (
+            {view === 'mentor' ? (
               <>
                 <div className="mentor-chat-messages" role="log" aria-label="Conversation with Mentor Charles" aria-live="polite">
                   {messages.map((item, index) => (
@@ -113,7 +158,7 @@ export default function CustomerSupportChat() {
                 </form>
                 <p className="mentor-chat-disclaimer">AI support, not professional or emergency care. If someone is in immediate danger, contact local emergency services or a trusted professional.</p>
               </>
-            ) : (
+            ) : view === 'team' ? (
               <form className="mentor-support-form" onSubmit={contactSupport}>
                 <p>Send a question or concern to the PAZ team. We’ll follow up by email.</p>
                 <label>Your name<input required maxLength={120} autoComplete="name" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} /></label>
@@ -121,23 +166,32 @@ export default function CustomerSupportChat() {
                 <label>Your message<textarea required rows="3" maxLength={4000} value={form.message} onChange={(event) => setForm((current) => ({ ...current, message: event.target.value }))} /></label>
                 <button type="submit" disabled={sending}>{sending ? 'Sending…' : 'Send to PAZ support'}</button>
               </form>
+            ) : (
+              <div className="mentor-chat-whatsapp">
+                <p>Prefer WhatsApp? Message the PAZ team directly.</p>
+                <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">
+                  <i className="fa-brands fa-whatsapp" aria-hidden="true" />
+                  Chat with PAZ on WhatsApp
+                </a>
+              </div>
             )}
             {notice && <p className={`mentor-chat-notice ${notice.startsWith('Message sent') ? 'is-success' : ''}`} role="alert">{notice}</p>}
           </div>
         </section>
       )}
 
+      {tipVisible && !open && (
+        <p className="mentor-chat-tip" role="status">{chatTips[tipIndex]}</p>
+      )}
       <button
         className="mentor-chat-launcher"
         type="button"
-        onClick={() => setOpen((current) => !current)}
-        aria-label={open ? 'Close Mentor Charles chat' : 'Open Mentor Charles chat'}
+        onClick={toggleChat}
+        aria-label={open ? 'Close Mentor Charles chat' : 'Open Mentor Charles helper'}
         aria-expanded={open}
         title="Chat with Mentor Charles"
       >
-        <span className="mentor-chat-launcher-avatar" aria-hidden="true">MC</span>
-        <span className="mentor-chat-launcher-copy"><strong>Need a hand?</strong><small>Mentor Charles is here</small></span>
-        <span className="mentor-chat-launcher-status" aria-hidden="true" />
+        <img src="/mentor-charles-robot.png" alt="" />
       </button>
     </div>
   );
