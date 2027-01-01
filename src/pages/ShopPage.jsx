@@ -681,14 +681,6 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   const [categoryDrawerOpen, setCategoryDrawerOpen] = useState(false);
   const [mobileShopScreen, setMobileShopScreen] = useState('home');
   const [mobileShopCategoryFilter, setMobileShopCategoryFilter] = useState('All');
-  const [mentorOrderVisible, setMentorOrderVisible] = useState(false);
-  const [mentorMessages, setMentorMessages] = useState([{
-    role: 'assistant',
-    text: 'Hi, I’m Mentor Charles. Tell me what you’re looking for and I’ll help you choose from the products currently in the PAZ shop.',
-  }]);
-  const [mentorDraft, setMentorDraft] = useState('');
-  const [mentorBusy, setMentorBusy] = useState(false);
-  const [mentorError, setMentorError] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const productsPerPage = 10;
   const [toast, setToast] = useState(null);
@@ -2445,103 +2437,6 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       setShopAccountDataError('Your wishlist is saved on this device but could not sync to your account.');
     }
   };
-  const openMobileMentorOrder = (initialRequest = '') => {
-    setMentorDraft(initialRequest);
-    setMentorError('');
-    setMentorOrderVisible(true);
-  };
-  const askMentorToOrder = async (message, history) => {
-    const { data, error } = await supabase.auth.getSession();
-    if (error) throw new Error(error.message);
-    if (!data.session?.access_token) throw new Error('Sign in to order with Mentor Charles.');
-
-    const catalogue = allShopProducts.slice(0, 80).map((product) => {
-      const availability = getProductAvailability(product, Date.now());
-      return {
-        id: String(product.id),
-        title: product.title,
-        category: product.category,
-        description: String(product.description || '').slice(0, 400),
-        price: product.price,
-        currency: product.currency,
-        isFree: Boolean(product.isFree),
-        available: availability.available && product.inStock !== false && Number(product.stockCount || 0) > 0,
-        stockCount: Number(product.stockCount || 0),
-      };
-    });
-    const response = await fetch('/api/mentor-shop-order', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${data.session.access_token}`,
-      },
-      body: JSON.stringify({
-        message,
-        history: history.slice(0, -1),
-        products: catalogue,
-      }),
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || 'Mentor Charles could not reply. Please try again.');
-    if (typeof payload.message !== 'string' || !Array.isArray(payload.recommendations)) {
-      throw new Error('Mentor Charles returned an invalid response. Please try again.');
-    }
-    return {
-      message: payload.message,
-      recommendations: payload.recommendations.filter((recommendation) =>
-        typeof recommendation?.productId === 'string'
-        && Number.isInteger(recommendation.quantity)
-        && recommendation.quantity > 0
-        && allShopProducts.some((product) => String(product.id) === recommendation.productId)),
-    };
-  };
-  const addMentorRecommendationToCart = (product, quantity) => {
-    const availability = getProductAvailability(product, availabilityNow);
-    if (!availability.available || product.inStock === false || Number(product.stockCount || 0) <= 0) return false;
-    if (!Number.isInteger(quantity) || quantity < 1) return false;
-    const existing = cart.find((item) => String(item.id) === String(product.id));
-    if ((existing?.quantity || 0) + quantity > Number(product.stockCount || 0)) return false;
-    const currencyConflict = cart.find((item) =>
-      !item.isFree && !product.isFree && item.currency !== (product.currency || 'NGN'));
-    if (currencyConflict) return false;
-    setCart((current) => {
-      const currentItem = current.find((item) => String(item.id) === String(product.id));
-      return currentItem
-        ? current.map((item) => String(item.id) === String(product.id)
-          ? { ...item, quantity: item.quantity + quantity }
-          : item)
-        : [...current, { ...product, quantity }];
-    });
-    return true;
-  };
-  const sendMentorMessage = async () => {
-    const message = mentorDraft.trim();
-    if (!message || mentorBusy) return;
-    if (!shopUser) {
-      setMentorError('Sign in or create an account to order with Mentor Charles.');
-      return;
-    }
-    const nextMessages = [...mentorMessages, { role: 'user', text: message }];
-    setMentorMessages(nextMessages);
-    setMentorDraft('');
-    setMentorError('');
-    setMentorBusy(true);
-    try {
-      const response = await askMentorToOrder(message, nextMessages.slice(-8).map((item) => ({
-        role: item.role,
-        content: item.text,
-      })));
-      setMentorMessages((current) => [...current, {
-        role: 'assistant',
-        text: response.message,
-        recommendations: response.recommendations,
-      }]);
-    } catch (error) {
-      setMentorError(error.message || 'Mentor Charles could not reply. Please try again.');
-    } finally {
-      setMentorBusy(false);
-    }
-  };
   const selectMobileShopCategory = (category) => {
     setMobileShopCategoryFilter(category);
     setSelectedCategory('All');
@@ -2554,7 +2449,6 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   };
   const renderMobileProductCard = (product, layout = 'grid') => {
     const isFavorite = shopWishlistIds.includes(String(product.id));
-    const availability = getProductAvailability(product, availabilityNow);
     return (
       <article key={product.id} className={`shop-mobile-product-card ${layout === 'row' ? 'is-row' : 'is-grid'}`}>
         <button type="button" className="shop-mobile-product-cover" onClick={() => navigateToMobileProduct(product)} aria-label={`View ${product.title}`}>
@@ -2570,14 +2464,6 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
           </div>
           <strong className="shop-mobile-product-price">{productPriceLabel(product)}</strong>
           <div className="shop-mobile-product-actions">
-            <button
-              type="button"
-              className="shop-mobile-mentor-action"
-              onClick={() => openMobileMentorOrder(`Please help me order ${product.title}.`)}
-              disabled={!availability.available || product.inStock === false || Number(product.stockCount || 0) <= 0}
-            >
-              {availability.available && product.inStock !== false && Number(product.stockCount || 0) > 0 ? 'Ask Mentor to order' : 'Unavailable'}
-            </button>
             <button
               type="button"
               className={`shop-mobile-favorite-action${isFavorite ? ' is-favorite' : ''}`}
@@ -4191,9 +4077,8 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
 
         {selectedProduct && isProductPage && !cartOpen && !releaseNotificationProduct && (
           <div role="region" aria-label="Product quick actions" style={{ position: 'fixed', zIndex: 220, right: 0, bottom: 0, left: 0, padding: '10px 16px calc(10px + env(safe-area-inset-bottom))', borderTop: '1px solid #e2e8f0', background: 'rgba(255, 255, 255, 0.97)', boxShadow: '0 -8px 24px rgba(15, 23, 42, 0.1)', backdropFilter: 'blur(10px)' }}>
-            <div style={{ display: 'flex', flexWrap: isSmallScreen ? 'wrap' : 'nowrap', gap: '10px', width: 'min(980px, 100%)', margin: '0 auto' }}>
+            <div style={{ display: isSmallScreen ? 'grid' : 'flex', gridTemplateColumns: isSmallScreen ? 'repeat(2, minmax(0, 1fr))' : undefined, flexWrap: isSmallScreen ? 'wrap' : 'nowrap', gap: '10px', width: 'min(980px, 100%)', margin: '0 auto' }}>
               <button type="button" onClick={() => { setSelectedProduct(null); navigate(shopUrl); }} style={{ flex: '0 1 220px', minHeight: '48px', padding: '11px 16px', border: '1px solid #f97316', borderRadius: '8px', background: '#fff7ed', color: '#c2410c', fontWeight: 800, cursor: 'pointer' }}>Shop more</button>
-              {isSmallScreen ? <button type="button" onClick={() => openMobileMentorOrder(`Please help me order ${selectedProduct.title}.`)} style={{ flex: '1 1 100%', minHeight: '44px', padding: '10px 14px', border: '1px solid #417e6c', borderRadius: '8px', background: '#e7f2ee', color: '#356656', fontWeight: 800, cursor: 'pointer' }}>Ask Mentor to order</button> : null}
               <button type="button" onClick={() => checkoutProduct(selectedProduct)} disabled={selectedProductOutOfStock || (!selectedProductAvailability?.available && selectedProductAvailability?.reason !== 'not-released')} style={{ flex: 1, minHeight: '48px', padding: '11px 16px', border: 0, borderRadius: '8px', background: selectedProductOutOfStock || (!selectedProductAvailability?.available && selectedProductAvailability?.reason !== 'not-released') ? '#e5e7eb' : '#166534', color: selectedProductOutOfStock || (!selectedProductAvailability?.available && selectedProductAvailability?.reason !== 'not-released') ? '#64748b' : '#fff', fontWeight: 800, cursor: selectedProductOutOfStock || (!selectedProductAvailability?.available && selectedProductAvailability?.reason !== 'not-released') ? 'not-allowed' : 'pointer' }}>
                 {selectedProductOutOfStock ? 'Out of stock' : selectedProductAvailability?.reason === 'not-released' ? 'Notify me' : 'Download'}
               </button>
@@ -4714,11 +4599,10 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
           {[
             ['home', 'house', 'Home'],
             ['categories', 'th-large', 'Categories'],
-            ['mentor', 'robot', 'Mentor'],
             ['favorites', 'heart', 'Favorites'],
             ['profile', 'user', 'Profile'],
           ].map(([screen, icon, label]) => {
-            const active = screen === 'mentor' ? mentorOrderVisible : mobileShopScreen === screen;
+            const active = mobileShopScreen === screen;
             return (
               <button
                 key={screen}
@@ -4726,10 +4610,6 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
                 className={active ? 'is-active' : ''}
                 aria-current={active ? 'page' : undefined}
                 onClick={() => {
-                  if (screen === 'mentor') {
-                    openMobileMentorOrder();
-                    return;
-                  }
                   setShopAccountPage(null);
                   setMobileShopScreen(screen);
                   if (screen === 'home' || screen === 'categories' || screen === 'favorites') {
@@ -4740,90 +4620,12 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
               >
                 <span className="shop-mobile-nav-icon">
                   <i className={`fa-solid fa-${icon}`} aria-hidden="true" />
-                  {screen === 'mentor' && cart.length ? <span className="shop-mobile-nav-badge">{cart.reduce((count, item) => count + item.quantity, 0)}</span> : null}
                 </span>
                 <span>{label}</span>
               </button>
             );
           })}
         </nav>
-      ) : null}
-
-      {isSmallScreen && mentorOrderVisible ? (
-        <div className="shop-mentor-backdrop" onClick={() => setMentorOrderVisible(false)}>
-          <section
-            className="shop-mentor-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Mentor Charles shop ordering assistant"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <header className="shop-mentor-header">
-              <span className="shop-mentor-avatar"><i className="fa-solid fa-robot" aria-hidden="true" /></span>
-              <span><strong>Mentor Charles</strong><small>PAZ shop ordering assistant</small></span>
-              <button type="button" aria-label="Close Mentor Charles" onClick={() => setMentorOrderVisible(false)}><i className="fa-solid fa-xmark" aria-hidden="true" /></button>
-            </header>
-            <div className="shop-mentor-messages" aria-live="polite">
-              {mentorMessages.map((message, index) => (
-                <div key={`${message.role}-${index}`} className={`shop-mentor-message-row ${message.role === 'user' ? 'is-user' : ''}`}>
-                  <div className={`shop-mentor-bubble ${message.role === 'user' ? 'is-user' : ''}`}>
-                    <p>{message.text}</p>
-                    {message.recommendations?.map((recommendation) => {
-                      const product = allShopProducts.find((item) => String(item.id) === recommendation.productId);
-                      if (!product) return null;
-                      return (
-                        <div key={recommendation.productId} className="shop-mentor-recommendation">
-                          <ProductCover product={product} />
-                          <span><strong>{product.title}</strong><small>{productPriceLabel(product)} · Suggested quantity: {recommendation.quantity}</small></span>
-                          <button type="button" onClick={() => {
-                            if (addMentorRecommendationToCart(product, recommendation.quantity)) {
-                              setMentorError('');
-                              setMentorMessages((current) => [...current, {
-                                role: 'assistant',
-                                text: `${product.title} has been added to your order. Ask me to add another item or review your order when you’re ready.`,
-                              }]);
-                            } else {
-                              setMentorError('That item could not be added. It may be out of stock, exceed the available quantity, or use a different currency from the rest of your order.');
-                            }
-                          }}>Add</button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-              {mentorBusy ? <p className="shop-mentor-loading" role="status"><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> Mentor Charles is checking the shop…</p> : null}
-            </div>
-            {!shopUser ? (
-              <div className="shop-mentor-sign-in">
-                <span>Sign in to ask Mentor Charles to build your order.</span>
-                <button type="button" onClick={() => { setMentorOrderVisible(false); setShopAuthMode('signIn'); openShopAccount(); }}>Sign in</button>
-              </div>
-            ) : null}
-            {mentorError ? <p className="shop-mentor-error" role="alert">{mentorError}</p> : null}
-            {cart.length ? (
-              <button type="button" className="shop-mentor-checkout" onClick={() => { setMentorOrderVisible(false); setCartOpen(true); }}>
-                <i className="fa-solid fa-bag-shopping" aria-hidden="true" />
-                Review order &amp; checkout ({cart.reduce((count, item) => count + item.quantity, 0)})
-              </button>
-            ) : null}
-            <form className="shop-mentor-composer" onSubmit={(event) => { event.preventDefault(); void sendMentorMessage(); }}>
-              <textarea
-                value={mentorDraft}
-                onChange={(event) => setMentorDraft(event.target.value)}
-                maxLength={600}
-                rows={2}
-                placeholder="What would you like to order?"
-                aria-label="Message Mentor Charles"
-                disabled={!shopUser || mentorBusy}
-              />
-              <button type="submit" aria-label="Send message" disabled={!mentorDraft.trim() || !shopUser || mentorBusy}>
-                {mentorBusy ? <i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> : <i className="fa-solid fa-paper-plane" aria-hidden="true" />}
-              </button>
-            </form>
-            <p className="shop-mentor-disclaimer">Mentor Charles can recommend and add shop items. Review your order and complete payment securely at checkout.</p>
-          </section>
-        </div>
       ) : null}
 
       <style>{`
