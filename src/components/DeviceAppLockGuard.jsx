@@ -128,6 +128,8 @@ function DeviceAppLockGuard({ session, sessionLoaded, authClient = supabase }) {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
+  const [accountPinAvailable, setAccountPinAvailable] = useState(false);
+  const [accountPinStatusLoaded, setAccountPinStatusLoaded] = useState(false);
 
   useEffect(() => {
     const metadataAvatarUrl = String(user?.user_metadata?.avatar_url
@@ -155,6 +157,61 @@ function DeviceAppLockGuard({ session, sessionLoaded, authClient = supabase }) {
       });
     return () => { active = false; };
   }, [authClient, userId, user?.user_metadata?.avatar_url, user?.user_metadata?.picture, user?.user_metadata?.photo_url]);
+
+  useEffect(() => {
+    if (!userId || !sessionLoaded) return undefined;
+    let active = true;
+    setAccountPinStatusLoaded(false);
+    const loadAccountPinStatus = async () => {
+      const { data, error } = await authClient.auth.getSession();
+      if (error) throw error;
+      const accessToken = data.session?.access_token;
+      if (!accessToken) throw new Error('Sign in again to check your account PIN.');
+      const response = await fetch('/api/device-lock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({ action: 'status' })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'Could not check your account PIN.');
+      if (active) {
+        setAccountPinAvailable(Boolean(payload.hasPin));
+        setAccountPinStatusLoaded(true);
+      }
+    };
+    loadAccountPinStatus().catch((error) => {
+      if (!active) return;
+      console.error('Could not check the account device PIN:', error);
+      setAccountPinAvailable(false);
+      setAccountPinStatusLoaded(true);
+      setActionError(error.message || 'Could not check your account PIN.');
+    });
+    return () => { active = false; };
+  }, [authClient, userId, sessionLoaded]);
+
+  useEffect(() => {
+    const localPin = lockState.config?.pin;
+    if (!userId || !sessionLoaded || !localPin) return undefined;
+    let active = true;
+    const syncAccountPin = async () => {
+      const { data, error } = await authClient.auth.getSession();
+      if (error) throw error;
+      const accessToken = data.session?.access_token;
+      if (!accessToken) throw new Error('Sign in again to sync your account PIN.');
+      const response = await fetch('/api/device-lock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({ action: 'sync', pin: localPin })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'Could not sync your account PIN.');
+      if (active) setAccountPinAvailable(true);
+    };
+    syncAccountPin().catch((error) => {
+      if (active) console.error('Could not sync the account device PIN:', error);
+    });
+    return () => { active = false; };
+  }, [authClient, userId, sessionLoaded, lockState.config?.pin]);
 
   useEffect(() => {
     const nextLockState = getInitialState(userId);
@@ -264,9 +321,20 @@ function DeviceAppLockGuard({ session, sessionLoaded, authClient = supabase }) {
       const credentialPromise = useBiometrics && canUseBiometrics
         ? registerPlatformCredential(user)
         : Promise.resolve(null);
-      const pinRecord = await hashDevicePin(setupPin);
       const credential = await credentialPromise;
-      const config = saveDeviceLock(userId, pinRecord, credential);
+      const { data, error } = await authClient.auth.getSession();
+      if (error) throw error;
+      const accessToken = data.session?.access_token;
+      if (!accessToken) throw new Error('Sign in again to set your account PIN.');
+      const response = await fetch('/api/device-lock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({ action: 'sync', pin: setupPin })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'Could not save your account PIN.');
+      if (!payload.pin) throw new Error('Your account PIN could not be created.');
+      const config = saveDeviceLock(userId, payload.pin, credential);
       clearDeviceLockPending(userId);
       setLockState({ config, locked: false, error: '' });
       setSetupPin('');
@@ -324,6 +392,37 @@ function DeviceAppLockGuard({ session, sessionLoaded, authClient = supabase }) {
       } else {
         setActionError(error.message || 'Could not verify the PIN. Please try again.');
       }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleExistingAccountPin = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    setActionError('');
+    try {
+      const { data, error } = await authClient.auth.getSession();
+      if (error) throw error;
+      const accessToken = data.session?.access_token;
+      if (!accessToken) throw new Error('Sign in again to verify your account PIN.');
+      const response = await fetch('/api/device-lock', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+        body: JSON.stringify({ action: 'verify', pin: unlockPin })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || 'That PIN is incorrect.');
+      const pinRecord = payload.pin;
+      if (!pinRecord) throw new Error('Your account PIN could not be loaded.');
+      const config = saveDeviceLock(userId, pinRecord, null);
+      clearDeviceLockPending(userId);
+      clearDevicePinFailures(userId);
+      setLockState({ config, locked: false, error: '' });
+      setUnlockPin('');
+      document.documentElement.removeAttribute('data-paz-app-locked');
+    } catch (error) {
+      setActionError(error.message || 'Could not verify the existing account PIN.');
     } finally {
       setBusy(false);
     }
@@ -388,11 +487,12 @@ function DeviceAppLockGuard({ session, sessionLoaded, authClient = supabase }) {
   };
 
   const lockStateReady = lockStateUserId === userId;
-  const shouldShowSetup = Boolean(userId && sessionLoaded && isProtectedRoute && lockStateReady && !lockState.config && !lockState.error);
+  const shouldShowExistingAccountPin = Boolean(userId && sessionLoaded && isProtectedRoute && lockStateReady && accountPinStatusLoaded && !lockState.config && accountPinAvailable && !lockState.error);
+  const shouldShowSetup = Boolean(userId && sessionLoaded && isProtectedRoute && lockStateReady && accountPinStatusLoaded && !lockState.config && !accountPinAvailable && !lockState.error);
   const shouldShowUnlock = Boolean(userId && sessionLoaded && isProtectedRoute && lockStateReady && lockState.config && lockState.locked);
   const shouldShowError = Boolean(userId && sessionLoaded && isProtectedRoute && lockStateReady && lockState.error);
 
-  if (!shouldShowSetup && !shouldShowUnlock && !shouldShowError) return null;
+  if (!shouldShowExistingAccountPin && !shouldShowSetup && !shouldShowUnlock && !shouldShowError) return null;
 
   return (
     <div className="device-app-lock-backdrop">
@@ -407,7 +507,20 @@ function DeviceAppLockGuard({ session, sessionLoaded, authClient = supabase }) {
         ) : (
           <div className="device-app-lock-brand" aria-hidden="true">PAZ</div>
         )}
-        {shouldShowSetup ? (
+        {shouldShowExistingAccountPin ? (
+          <>
+            <h1 id="device-lock-title">Enter your account PIN</h1>
+            <p>This account already has a 4-digit PIN from another device. Enter it to set up this device.</p>
+            <form className="device-app-lock-form" onSubmit={handleExistingAccountPin}>
+              <DevicePinInput label="Use your existing 4-digit PIN" value={unlockPin} onChange={setUnlockPin} disabled={busy} />
+              {actionError && <p className="device-app-lock-error" role="alert">{actionError}</p>}
+              <button className="device-app-lock-primary" type="submit" disabled={busy}>
+                {busy ? 'Checking...' : 'Use existing account PIN'}
+              </button>
+            </form>
+            <button className="device-app-lock-secondary" type="button" onClick={handleSignOut} disabled={busy}>Sign out instead</button>
+          </>
+        ) : shouldShowSetup ? (
           <>
             <h1 id="device-lock-title">Protect this device</h1>
             <p>Set a PIN to lock your PAZ account when you leave the app. On supported devices, fingerprint or face verification will be used first.</p>

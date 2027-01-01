@@ -268,6 +268,11 @@ alter table public.customer_profiles add column if not exists phone text;
 alter table public.customer_profiles add column if not exists delivery_address jsonb;
 alter table public.customer_profiles add column if not exists created_at timestamptz not null default now();
 alter table public.customer_profiles add column if not exists updated_at timestamptz not null default now();
+alter table public.customer_profiles add column if not exists device_pin_algorithm text;
+alter table public.customer_profiles add column if not exists device_pin_iterations integer;
+alter table public.customer_profiles add column if not exists device_pin_length integer;
+alter table public.customer_profiles add column if not exists device_pin_salt text;
+alter table public.customer_profiles add column if not exists device_pin_hash text;
 
 create table if not exists product_release_notifications (
   id uuid primary key default gen_random_uuid(),
