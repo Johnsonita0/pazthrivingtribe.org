@@ -2584,7 +2584,10 @@ function AppApplication() {
           </div>
         )}
       >
-        <PlannerPage />
+        <>
+          <PlannerPage />
+          <CustomerSupportChat />
+        </>
       </Suspense>
     );
   }
@@ -5776,7 +5779,7 @@ function AppApplication() {
           <Route path="/store/*" element={<Navigate to="/shop" replace />} />
           <Route path="/shop" element={<div className="public-website-container shop-page-shell" style={{ paddingTop: '72px' }}><ShopPage onOrderSubmitted={setShopOrders} paystackPublicKey={paystackPublicKey} storeProducts={storeProducts} storeBankAccount={storeBankAccount} isIndependenceDay={isIndependenceDay} independenceAnniversary={independenceAnniversary} isIndependencePreview={isIndependencePreview} /></div>} />
           <Route path="/shop/:productName" element={<div className="public-website-container shop-page-shell" style={{ paddingTop: '72px' }}><ShopPage onOrderSubmitted={setShopOrders} paystackPublicKey={paystackPublicKey} storeProducts={storeProducts} storeBankAccount={storeBankAccount} isIndependenceDay={isIndependenceDay} independenceAnniversary={independenceAnniversary} isIndependencePreview={isIndependencePreview} /></div>} />
-          <Route path="/vendor" element={<><VendorDashboard /><CustomerSupportChat /></>} />
+          <Route path="/vendor" element={<VendorDashboard />} />
           <Route path="/payment/callback" element={<PaystackCallbackPage />} />
           <Route path="/care-counseling" element={<CareCounselingPage />} />
           <Route path="/services/family" element={<ComingSoonPage title="Thriving Parents" description="Empowering parents with tools and wisdom" />} />
@@ -6012,7 +6015,7 @@ function AppApplication() {
           />
         )}
 
-        {!isAdminRoute && !isVendorRoute && !isStoreRoute && !isBirthdayRoute && location.pathname !== '/' && !location.pathname.startsWith('/paz-world') && (
+        {!isAdminRoute && (
           <Suspense fallback={null}><CustomerSupportChat /></Suspense>
         )}
 
