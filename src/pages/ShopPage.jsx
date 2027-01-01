@@ -1703,9 +1703,9 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   const startIndex = (currentPage - 1) * productsPerPage;
   const visibleProducts = allVisibleProducts.slice(startIndex, startIndex + productsPerPage);
   const allShopProducts = storeData.products || [];
-  const mobileRecommendedProducts = allShopProducts.filter((product) => {
   const desktopCategoryComingSoon = selectedCategory !== 'All'
     && !allShopProducts.some((product) => canonicalShopCategory(product.category) === selectedCategory);
+  const mobileRecommendedProducts = allShopProducts.filter((product) => {
     const query = searchTerm.trim().toLowerCase();
     const searchableText = `${product.title} ${product.category} ${product.description}`.toLowerCase();
     return /\b(book|ebook|guide|workbook|journal|planner|literature|reading)\b/i.test(searchableText)
@@ -2527,12 +2527,12 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       if (!data.url) throw new Error(`${provider} sign-in could not be started.`);
       window.location.assign(data.url);
     } catch (error) {
+      clearPwaOAuthReturn();
       setShopAuthError(error?.message || `${provider} sign-in could not be completed.`);
       setShopAuthBusy(false);
       setShopAuthAction('');
     }
   };
-      clearPwaOAuthReturn();
   const openShopAccountPage = useCallback((page) => {
     if (page === 'vendor') {
       navigate('/vendor?mentor=1');
@@ -2751,11 +2751,6 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       setShowShopInstallHelp(true);
     }
   };
-  const toggleShopPushNotifications = async () => {
-    const accessToken = shopAuthSession?.access_token;
-    if (!accessToken) {
-      setShopPushError('Sign in to manage Shop notifications.');
-      return;
   const confirmShopPwaInstalled = () => {
     rememberShopPwaInstalled();
     setShopAppInstalled(true);
@@ -2763,6 +2758,11 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     setShowShopInstallHelp(false);
     setShopInstallError('');
   };
+  const toggleShopPushNotifications = async () => {
+    const accessToken = shopAuthSession?.access_token;
+    if (!accessToken) {
+      setShopPushError('Sign in to manage Shop notifications.');
+      return;
     }
     if (shopPushStatus === 'unsupported') {
       setShopPushError('This browser does not support Shop device notifications.');
@@ -3077,12 +3077,12 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
             <p>{isShopIosDevice()
               ? 'In Safari, tap Share, then choose “Add to Home Screen.” In other iPhone or iPad browsers, open the browser menu and choose “Add to Home Screen.”'
               : 'Open your browser menu and choose “Install app” or “Add to Home screen.” If you just opened Shop from another PAZ page, reload Shop and try again.'}</p>
+            <button type="button" className="shop-install-confirm" onClick={confirmShopPwaInstalled}>I already installed it</button>
             <button type="button" onClick={() => setShowShopInstallHelp(false)}>Got it</button>
           </section>
         </div>
       ) : null}
 
-            <button type="button" className="shop-install-confirm" onClick={confirmShopPwaInstalled}>I already installed it</button>
       {shopAccountOpen ? (
         <div
           onClick={closeShopAccount}
