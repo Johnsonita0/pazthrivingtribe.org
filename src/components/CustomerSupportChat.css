@@ -51,8 +51,8 @@
 
 .mentor-chat-tip {
   position: absolute;
-  right: 68px;
-  bottom: 8px;
+  right: 0;
+  bottom: calc(100% + 8px);
   width: max-content;
   max-width: min(220px, calc(100vw - 110px));
   margin: 0;
@@ -64,6 +64,7 @@
   box-shadow: 0 8px 22px rgba(15, 53, 36, .18);
   font-size: .78rem;
   line-height: 1.35;
+  pointer-events: none;
   animation: mentor-chat-tip-in .18s ease-out;
 }
 
@@ -377,9 +378,9 @@
   }
 
   .mentor-chat-tip {
-    right: 60px;
-    bottom: 7px;
-    max-width: min(200px, calc(100vw - 98px));
+    right: 0;
+    bottom: calc(100% + 8px);
+    max-width: min(220px, calc(100vw - 32px));
   }
 }
 

@@ -45,7 +45,7 @@ export default function CustomerSupportChat({ planner = false }) {
           setTipVisible(false);
           scheduleTip();
         }, 3000);
-      }, 7000);
+      }, 12000);
     };
 
     scheduleTip();
