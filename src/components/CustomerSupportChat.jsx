@@ -7,6 +7,7 @@ const welcomeMessage = {
 };
 
 const chatTips = [
+  'Hi, I’m Mentor Charles! Tap me whenever you need help.',
   'Need help setting a goal? Ask Mentor Charles.',
   'Want to talk to a person? Open the Team tab.',
   'Prefer WhatsApp? You can reach PAZ from here.'
