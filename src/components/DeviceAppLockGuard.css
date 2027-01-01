@@ -74,6 +74,23 @@ html[data-paz-app-locked="true"]::before {
   font-weight: 700;
 }
 
+.device-app-lock-pin-input {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.device-app-lock-pin-input legend {
+  margin: 0;
+  padding: 0;
+  color: #344b3d;
+  font-size: 13px;
+  font-weight: 700;
+}
+
 .device-app-lock-form input[type="password"] {
   width: 100%;
   min-height: 44px;
@@ -86,6 +103,47 @@ html[data-paz-app-locked="true"]::before {
   font: inherit;
   font-size: 16px;
   letter-spacing: .16em;
+}
+
+.device-app-lock-pin-boxes {
+  display: grid;
+  width: min(100%, 260px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.device-app-lock-pin-boxes.is-long {
+  width: min(100%, 360px);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.device-app-lock-pin-digit {
+  width: 100%;
+  min-height: 54px;
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid #bfd1c4;
+  border-radius: 10px;
+  background: #fbfdfb;
+  color: #14231a;
+  font: inherit;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-align: center;
+}
+
+.device-app-lock-pin-boxes.is-long .device-app-lock-pin-digit {
+  min-height: 42px;
+  font-size: 18px;
+}
+
+.device-app-lock-hint {
+  margin: 0;
+  color: #52657c;
+  font-size: 11px;
+  line-height: 1.45;
 }
 
 .device-app-lock-form input:focus-visible,

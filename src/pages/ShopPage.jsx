@@ -679,6 +679,16 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   const [showShopInstallHelp, setShowShopInstallHelp] = useState(false);
   const [shopInstallError, setShopInstallError] = useState('');
   const [categoryDrawerOpen, setCategoryDrawerOpen] = useState(false);
+  const [mobileShopScreen, setMobileShopScreen] = useState('home');
+  const [mobileShopCategoryFilter, setMobileShopCategoryFilter] = useState('All');
+  const [mentorOrderVisible, setMentorOrderVisible] = useState(false);
+  const [mentorMessages, setMentorMessages] = useState([{
+    role: 'assistant',
+    text: 'Hi, I’m Mentor Charles. Tell me what you’re looking for and I’ll help you choose from the products currently in the PAZ shop.',
+  }]);
+  const [mentorDraft, setMentorDraft] = useState('');
+  const [mentorBusy, setMentorBusy] = useState(false);
+  const [mentorError, setMentorError] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const productsPerPage = 10;
   const [toast, setToast] = useState(null);
@@ -742,6 +752,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   const [shopWishlistIds, setShopWishlistIds] = useState([]);
 
   const descriptionRef = useRef(null);
+  const mobileProductReturnScreenRef = useRef('home');
   const shopAccountMenuCloseTimer = useRef(null);
   const shopAccountDrawerRef = useRef(null);
 
@@ -1570,6 +1581,45 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   const totalPages = Math.ceil(allVisibleProducts.length / productsPerPage);
   const startIndex = (currentPage - 1) * productsPerPage;
   const visibleProducts = allVisibleProducts.slice(startIndex, startIndex + productsPerPage);
+  const allShopProducts = storeData.products || [];
+  const mobileRecommendedProducts = allShopProducts.filter((product) => {
+    const query = searchTerm.trim().toLowerCase();
+    const searchableText = `${product.title} ${product.category} ${product.description}`.toLowerCase();
+    return /\b(book|ebook|guide|workbook|journal|planner|literature|reading)\b/i.test(searchableText)
+      && searchableText.includes(query);
+  });
+  const matchesMobileShopCategory = (product, category) => {
+    const searchableText = `${product.title} ${product.category} ${product.description} ${product.vendorType || product.vendor_type || ''}`.toLowerCase();
+    if (category === 'All') return true;
+    if (category === 'Groceries' || category === 'Gadgets') return canonicalShopCategory(product.category) === category;
+    if (category === 'Ebooks') return /\b(book|ebook|guide|workbook|literature|reading)\b/i.test(searchableText);
+    if (category === 'Journals') return /\b(journal|planner)\b/i.test(searchableText);
+    if (category === 'Digital Products') return /\b(digital|download|ebook|e-book|course|template)\b/i.test(searchableText);
+    return canonicalShopCategory(product.category) === category;
+  };
+  const mobileCategoryProducts = allVisibleProducts.filter((product) =>
+    matchesMobileShopCategory(product, mobileShopCategoryFilter));
+  const mobileScreenProducts = mobileShopScreen === 'home'
+    ? mobileRecommendedProducts
+    : mobileShopScreen === 'favorites'
+      ? allVisibleProducts.filter((product) => shopWishlistIds.includes(String(product.id)))
+      : mobileCategoryProducts;
+  const mobileCategoryComingSoon = mobileShopScreen === 'listing'
+    && mobileShopCategoryFilter !== 'All'
+    && !allShopProducts.some((product) => matchesMobileShopCategory(product, mobileShopCategoryFilter));
+  const mobileQuickCategories = [
+    { name: 'Ebooks', icon: 'book-open' },
+    { name: 'Journals', icon: 'book' },
+    { name: 'Digital Products', icon: 'cloud-arrow-down' },
+    { name: 'Groceries', icon: 'basket-shopping' },
+    { name: 'Gadgets', icon: 'camera' },
+  ];
+  const mobileAllCategories = [
+    ...mobileQuickCategories,
+    ...categories
+      .filter((category) => category !== 'All' && !mobileQuickCategories.some((quickCategory) => quickCategory.name.toLowerCase() === category.toLowerCase()))
+      .map((name) => ({ name, icon: 'layer-group' })),
+  ];
 
   const handlePageChange = (page) => {
     setCurrentPage(page);
@@ -2395,6 +2445,153 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       setShopAccountDataError('Your wishlist is saved on this device but could not sync to your account.');
     }
   };
+  const openMobileMentorOrder = (initialRequest = '') => {
+    setMentorDraft(initialRequest);
+    setMentorError('');
+    setMentorOrderVisible(true);
+  };
+  const askMentorToOrder = async (message, history) => {
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw new Error(error.message);
+    if (!data.session?.access_token) throw new Error('Sign in to order with Mentor Charles.');
+
+    const catalogue = allShopProducts.slice(0, 80).map((product) => {
+      const availability = getProductAvailability(product, Date.now());
+      return {
+        id: String(product.id),
+        title: product.title,
+        category: product.category,
+        description: String(product.description || '').slice(0, 400),
+        price: product.price,
+        currency: product.currency,
+        isFree: Boolean(product.isFree),
+        available: availability.available && product.inStock !== false && Number(product.stockCount || 0) > 0,
+        stockCount: Number(product.stockCount || 0),
+      };
+    });
+    const response = await fetch('/api/mentor-shop-order', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${data.session.access_token}`,
+      },
+      body: JSON.stringify({
+        message,
+        history: history.slice(0, -1),
+        products: catalogue,
+      }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(payload.error || 'Mentor Charles could not reply. Please try again.');
+    if (typeof payload.message !== 'string' || !Array.isArray(payload.recommendations)) {
+      throw new Error('Mentor Charles returned an invalid response. Please try again.');
+    }
+    return {
+      message: payload.message,
+      recommendations: payload.recommendations.filter((recommendation) =>
+        typeof recommendation?.productId === 'string'
+        && Number.isInteger(recommendation.quantity)
+        && recommendation.quantity > 0
+        && allShopProducts.some((product) => String(product.id) === recommendation.productId)),
+    };
+  };
+  const addMentorRecommendationToCart = (product, quantity) => {
+    const availability = getProductAvailability(product, availabilityNow);
+    if (!availability.available || product.inStock === false || Number(product.stockCount || 0) <= 0) return false;
+    if (!Number.isInteger(quantity) || quantity < 1) return false;
+    const existing = cart.find((item) => String(item.id) === String(product.id));
+    if ((existing?.quantity || 0) + quantity > Number(product.stockCount || 0)) return false;
+    const currencyConflict = cart.find((item) =>
+      !item.isFree && !product.isFree && item.currency !== (product.currency || 'NGN'));
+    if (currencyConflict) return false;
+    setCart((current) => {
+      const currentItem = current.find((item) => String(item.id) === String(product.id));
+      return currentItem
+        ? current.map((item) => String(item.id) === String(product.id)
+          ? { ...item, quantity: item.quantity + quantity }
+          : item)
+        : [...current, { ...product, quantity }];
+    });
+    return true;
+  };
+  const sendMentorMessage = async () => {
+    const message = mentorDraft.trim();
+    if (!message || mentorBusy) return;
+    if (!shopUser) {
+      setMentorError('Sign in or create an account to order with Mentor Charles.');
+      return;
+    }
+    const nextMessages = [...mentorMessages, { role: 'user', text: message }];
+    setMentorMessages(nextMessages);
+    setMentorDraft('');
+    setMentorError('');
+    setMentorBusy(true);
+    try {
+      const response = await askMentorToOrder(message, nextMessages.slice(-8).map((item) => ({
+        role: item.role,
+        content: item.text,
+      })));
+      setMentorMessages((current) => [...current, {
+        role: 'assistant',
+        text: response.message,
+        recommendations: response.recommendations,
+      }]);
+    } catch (error) {
+      setMentorError(error.message || 'Mentor Charles could not reply. Please try again.');
+    } finally {
+      setMentorBusy(false);
+    }
+  };
+  const selectMobileShopCategory = (category) => {
+    setMobileShopCategoryFilter(category);
+    setSelectedCategory('All');
+    setCurrentPage(1);
+    setMobileShopScreen('listing');
+  };
+  const navigateToMobileProduct = (product) => {
+    mobileProductReturnScreenRef.current = mobileShopScreen;
+    navigate(productUrl(product));
+  };
+  const renderMobileProductCard = (product, layout = 'grid') => {
+    const isFavorite = shopWishlistIds.includes(String(product.id));
+    const availability = getProductAvailability(product, availabilityNow);
+    return (
+      <article key={product.id} className={`shop-mobile-product-card ${layout === 'row' ? 'is-row' : 'is-grid'}`}>
+        <button type="button" className="shop-mobile-product-cover" onClick={() => navigateToMobileProduct(product)} aria-label={`View ${product.title}`}>
+          <ProductCover product={product} />
+          {isNewProduct(product) ? <span className="shop-mobile-product-new">New</span> : null}
+        </button>
+        <div className="shop-mobile-product-details">
+          <span className="shop-mobile-product-category">{product.category || 'PAZ Shop'}</span>
+          <button type="button" className="shop-mobile-product-title" onClick={() => navigateToMobileProduct(product)}>{product.title}</button>
+          <div className="shop-mobile-product-rating" aria-label={`Rated ${getProductRating(product)} out of 5`}>
+            <span aria-hidden="true">{[...Array(5)].map((_, index) => <span key={index}>{index < Math.floor(getProductRating(product)) ? '★' : '☆'}</span>)}</span>
+            <small>{getProductReviewCount(product) ? `(${getProductReviewCount(product)})` : 'New'}</small>
+          </div>
+          <strong className="shop-mobile-product-price">{productPriceLabel(product)}</strong>
+          <div className="shop-mobile-product-actions">
+            <button
+              type="button"
+              className="shop-mobile-mentor-action"
+              onClick={() => openMobileMentorOrder(`Please help me order ${product.title}.`)}
+              disabled={!availability.available || product.inStock === false || Number(product.stockCount || 0) <= 0}
+            >
+              {availability.available && product.inStock !== false && Number(product.stockCount || 0) > 0 ? 'Ask Mentor to order' : 'Unavailable'}
+            </button>
+            <button
+              type="button"
+              className={`shop-mobile-favorite-action${isFavorite ? ' is-favorite' : ''}`}
+              onClick={() => void toggleShopWishlist(product)}
+              aria-label={isFavorite ? `Remove ${product.title} from favorites` : `Add ${product.title} to favorites`}
+              aria-pressed={isFavorite}
+            >
+              <i className={`${isFavorite ? 'fa-solid' : 'fa-regular'} fa-heart`} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </article>
+    );
+  };
   const openShopAccountMenu = () => {
     window.clearTimeout(shopAccountMenuCloseTimer.current);
     setShopAccountMenuOpen(true);
@@ -2583,8 +2780,84 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   };
 
   return (
-    <div style={{ minHeight: '100vh', background: '#ffffff', color: '#1b1b1b', fontFamily: "'Amazon Ember', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }}>
-      <div className="shop-promotional-board" style={{ minHeight: isSmallScreen ? '220px' : '190px', backgroundColor: '#145c3a', backgroundImage: activePromotionalCover ? `linear-gradient(90deg, rgba(0, 35, 21, 0.88), rgba(0, 70, 38, 0.68) 58%, rgba(0, 40, 25, 0.45)), url("${activePromotionalCover}")` : 'linear-gradient(90deg, #0f766e, #166534 52%, #0f172a)', backgroundSize: 'cover', backgroundPosition: `center, ${activePromotionalItem.imagePosition || 'center'}`, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px 16px', boxSizing: 'border-box' }}>
+    <div className={`shop-pwa-root${isProductPage ? ' shop-product-route' : ''}${shopAccountPage ? ' shop-account-route' : ''}`} style={{ minHeight: '100vh', background: '#ffffff', color: '#1b1b1b', fontFamily: "'Amazon Ember', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif" }}>
+      {isSmallScreen ? (
+        <header className="shop-mobile-header">
+          <div className="shop-mobile-greeting-row">
+            <div className="shop-mobile-greeting-copy">
+              {isProductPage ? (
+                <button
+                  type="button"
+                  className="shop-mobile-back"
+                  onClick={() => {
+                    setMobileShopScreen(mobileProductReturnScreenRef.current || 'home');
+                    setSelectedProduct(null);
+                    navigate(shopUrl);
+                  }}
+                  aria-label="Back to PAZ Shop"
+                >
+                  <i className="fa-solid fa-arrow-left" aria-hidden="true" />
+                </button>
+              ) : null}
+              <strong>{isProductPage ? 'PAZ Shop' : `Hello, ${shopUser ? shopUserName.split(/\s+/)[0] : 'Guest'}`}</strong>
+              <small>{isProductPage ? selectedProduct?.title || 'Product details' : shopUser ? 'Good to see you again!' : 'Browsing as a guest'}</small>
+            </div>
+            <div className="shop-mobile-header-actions">
+              <button type="button" aria-label={`Open cart, ${cart.reduce((count, item) => count + item.quantity, 0)} items`} onClick={() => setCartOpen(true)}>
+                <i className="fa-solid fa-bag-shopping" aria-hidden="true" />
+                {cart.length > 0 ? <span className="shop-mobile-header-badge">{cart.reduce((count, item) => count + item.quantity, 0)}</span> : null}
+              </button>
+              <button type="button" aria-label="Refresh PAZ Shop" title="Refresh PAZ Shop" onClick={() => window.location.reload()}>
+                <i className="fa-solid fa-rotate" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                aria-label={shopNotifications.some((notification) => !notification.read_at) ? 'View unread notifications' : 'View notifications'}
+                title="Notifications"
+                onClick={() => {
+                  if (!shopUser) {
+                    openShopAccount();
+                    return;
+                  }
+                  openShopAccountPage('notifications');
+                }}
+              >
+                <i className="fa-solid fa-bell" aria-hidden="true" />
+                {shopNotifications.some((notification) => !notification.read_at) ? <span className="shop-mobile-header-badge">{shopNotifications.filter((notification) => !notification.read_at).length}</span> : null}
+              </button>
+              <button
+                type="button"
+                aria-label="Open profile"
+                title="Profile"
+                onClick={() => {
+                  setShopAccountPage(null);
+                  setMobileShopScreen('profile');
+                }}
+              >
+                {shopUser && shopAvatarUrl
+                  ? <img src={shopAvatarUrl} alt="" />
+                  : shopUser
+                    ? <span className="shop-mobile-profile-initial">{shopUserName.slice(0, 1).toUpperCase()}</span>
+                    : <i className="fa-solid fa-user" aria-hidden="true" />}
+              </button>
+            </div>
+          </div>
+          {!isProductPage ? (
+            <label className="shop-mobile-search">
+              <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
+              <input
+                type="search"
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
+                placeholder="Search for products, ebooks, etc..."
+                aria-label="Search PAZ products"
+              />
+              {searchTerm ? <button type="button" aria-label="Clear search" onClick={() => setSearchTerm('')}><i className="fa-solid fa-xmark" aria-hidden="true" /></button> : null}
+            </label>
+          ) : null}
+        </header>
+      ) : null}
+      <div className={`shop-promotional-board${isProductPage || shopAccountPage || (isSmallScreen && !['home', 'listing'].includes(mobileShopScreen)) ? ' shop-mobile-promo-hidden' : ''}`} style={{ minHeight: isSmallScreen ? '220px' : '190px', backgroundColor: '#145c3a', backgroundImage: activePromotionalCover ? `linear-gradient(90deg, rgba(0, 35, 21, 0.88), rgba(0, 70, 38, 0.68) 58%, rgba(0, 40, 25, 0.45)), url("${activePromotionalCover}")` : 'linear-gradient(90deg, #0f766e, #166534 52%, #0f172a)', backgroundSize: 'cover', backgroundPosition: `center, ${activePromotionalItem.imagePosition || 'center'}`, color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px 16px', boxSizing: 'border-box' }}>
         <div key={activePromotionalIndex} style={{ width: 'min(1400px, 100%)', animation: 'fadeIn 0.35s ease-out' }}>
           <span style={{ display: 'block', fontSize: '10px', fontWeight: 900, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#d8f3e2' }}>{activePromotionalItem.eyebrow}</span>
           <strong style={{ display: 'block', maxWidth: '900px', marginTop: '5px', fontSize: isSmallScreen ? '21px' : '30px', lineHeight: 1.2, overflowWrap: 'anywhere', color: '#ffffff' }}>{activePromotionalItem.title}</strong>
@@ -2595,7 +2868,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
         </div>
       </div>
       {/* Amazon-style Header */}
-      <header style={{
+      <header className="shop-web-header" style={{
         background: 'linear-gradient(to bottom, #131921, #1f2937)',
         color: '#fff',
         padding: '12px 0',
@@ -2605,7 +2878,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
         zIndex: 100
       }}>
         <div style={{ maxWidth: '1400px', margin: '0 auto', padding: isVerySmallScreen ? '0 6px' : '0 14px' }}>
-          <div style={{ display: isSmallScreen ? 'flex' : 'grid', gridTemplateColumns: isSmallScreen ? undefined : `120px minmax(280px, 1fr) ${shopUser ? '42px 42px 42px' : '148px'}`, gap: isSmallScreen ? isVerySmallScreen ? '3px' : '6px' : '10px', alignItems: 'center' }}>
+          <div style={{ display: isSmallScreen ? 'flex' : 'grid', gridTemplateColumns: isSmallScreen ? undefined : `120px minmax(280px, 1fr) ${shopUser ? '42px 42px 42px 42px' : '42px 148px'}`, gap: isSmallScreen ? isVerySmallScreen ? '3px' : '6px' : '10px', alignItems: 'center' }}>
             <button type="button" aria-label={`Open cart, ${cart.reduce((count, item) => count + item.quantity, 0)} items`} style={{ position: 'relative', order: 0, gridColumn: isSmallScreen ? undefined : '1', flex: isVerySmallScreen ? '0 0 32px' : undefined, width: isSmallScreen ? isVerySmallScreen ? '32px' : '38px' : '120px', border: 0, background: 'transparent', color: '#fff', cursor: 'pointer', textAlign: isSmallScreen ? 'center' : 'left', minHeight: isVerySmallScreen ? '34px' : '40px', padding: 0 }} onClick={() => setCartOpen(!cartOpen)}>
               <i className="fa-solid fa-cart-shopping" style={{ fontSize: isVerySmallScreen ? '19px' : '24px', marginRight: isSmallScreen ? 0 : '8px' }}></i>
               <span style={{ position: 'absolute', top: isVerySmallScreen ? '0' : '-2px', left: isSmallScreen ? isVerySmallScreen ? '19px' : '23px' : '24px', background: '#ff9900', color: '#111', borderRadius: '50%', width: isVerySmallScreen ? '16px' : '19px', height: isVerySmallScreen ? '16px' : '19px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: isVerySmallScreen ? '9px' : '11px', fontWeight: 'bold' }}>
@@ -2647,11 +2920,15 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
               </button>
             </div>
 
+            <button type="button" aria-label="Refresh PAZ Shop" title="Refresh PAZ Shop" onClick={() => window.location.reload()} style={{ display: 'grid', width: '38px', height: '38px', placeItems: 'center', gridColumn: isSmallScreen ? undefined : shopUser ? '4' : '3', justifySelf: 'center', padding: 0, border: '1px solid rgba(255,255,255,.35)', borderRadius: '10px', background: 'transparent', color: '#fff', fontSize: '15px', cursor: 'pointer' }}>
+              <i className="fa-solid fa-rotate" aria-hidden="true" />
+            </button>
+
             <button
               type="button"
               aria-label={shopUser ? `Open account for ${shopUserName}` : 'Sign in to PAZ Shop'}
               onClick={() => shopUser ? openShopAccountPage('account') : openShopAccount()}
-              style={{ width: shopUser ? isVerySmallScreen ? '34px' : '42px' : isSmallScreen ? '36px' : '148px', height: shopUser ? isVerySmallScreen ? '34px' : '42px' : isVerySmallScreen ? '34px' : '40px', flex: isSmallScreen ? `0 0 ${shopUser ? isVerySmallScreen ? '34px' : '42px' : '36px'}` : undefined, marginLeft: isSmallScreen && !shopUser ? 'auto' : undefined, order: 4, gridColumn: isSmallScreen ? undefined : shopUser ? '5' : '3', justifySelf: 'center', padding: shopUser ? 0 : isSmallScreen ? 0 : '0 12px', border: shopUser ? '2px solid #b7e3c8' : '1px solid rgba(255,255,255,.42)', borderRadius: shopUser ? '50%' : '8px', background: shopUser && shopAvatarUrl ? '#243449' : shopUser ? '#176b3a' : '#243449', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px', fontSize: '13px', fontWeight: 900, cursor: 'pointer', whiteSpace: 'nowrap', overflow: 'hidden', boxShadow: shopUser ? '0 0 0 2px rgba(255,255,255,.12)' : undefined }}
+              style={{ width: shopUser ? isVerySmallScreen ? '34px' : '42px' : isSmallScreen ? '36px' : '148px', height: shopUser ? isVerySmallScreen ? '34px' : '42px' : isVerySmallScreen ? '34px' : '40px', flex: isSmallScreen ? `0 0 ${shopUser ? isVerySmallScreen ? '34px' : '42px' : '36px'}` : undefined, marginLeft: isSmallScreen && !shopUser ? 'auto' : undefined, order: 5, gridColumn: isSmallScreen ? undefined : shopUser ? '6' : '4', justifySelf: 'center', padding: shopUser ? 0 : isSmallScreen ? 0 : '0 12px', border: shopUser ? '2px solid #b7e3c8' : '1px solid rgba(255,255,255,.42)', borderRadius: shopUser ? '50%' : '8px', background: shopUser && shopAvatarUrl ? '#243449' : shopUser ? '#176b3a' : '#243449', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '7px', fontSize: '13px', fontWeight: 900, cursor: 'pointer', whiteSpace: 'nowrap', overflow: 'hidden', boxShadow: shopUser ? '0 0 0 2px rgba(255,255,255,.12)' : undefined }}
             >
               {shopUser
                 ? shopAvatarUrl
@@ -2705,7 +2982,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
             ) : null}
 
             {shopUser ? (
-              <div style={{ position: 'relative', order: 3, gridColumn: isSmallScreen ? undefined : '4', justifySelf: 'center' }}>
+              <div style={{ position: 'relative', order: 4, gridColumn: isSmallScreen ? undefined : '5', justifySelf: 'center' }}>
                 <button type="button" aria-label="Notifications" aria-expanded={shopNotificationsOpen} onClick={() => { const open = !shopNotificationsOpen; setShopNotificationsOpen(open); if (open) void loadShopNotificationPreview(); }} style={{ position: 'relative', width: isVerySmallScreen ? '32px' : '38px', height: isVerySmallScreen ? '32px' : '38px', padding: 0, border: '1px solid rgba(255,255,255,.35)', borderRadius: '10px', background: shopNotificationsOpen ? '#008751' : 'transparent', color: '#fff', fontSize: isVerySmallScreen ? '13px' : '15px', cursor: 'pointer' }}>
                   <i className="fa-solid fa-bell" aria-hidden="true" />
                   {shopNotifications.some((notification) => !notification.read_at) ? <span style={{ position: 'absolute', top: '-4px', right: '-4px', width: '9px', height: '9px', border: '2px solid #182333', borderRadius: '50%', background: '#ff9900' }} /> : null}
@@ -2809,7 +3086,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
                 <label style={{ display: 'grid', gap: '6px', color: '#2e2a26', fontSize: '12px', fontWeight: 800 }}>
                   Password
                   <span style={{ position: 'relative', display: 'block' }}>
-                    <input type={shopAuthPasswordVisible ? 'text' : 'password'} autoComplete={shopAuthMode === 'signIn' ? 'current-password' : 'new-password'} value={shopAuthPassword} onChange={(event) => setShopAuthPassword(event.target.value)} required minLength={8} style={{ width: '100%', minHeight: '44px', boxSizing: 'border-box', padding: '0 42px 0 12px', border: '1px solid #cbd5e1', borderRadius: '8px', color: '#1b1b1b', fontSize: '14px' }} />
+                    <input type={shopAuthPasswordVisible ? 'text' : 'password'} autoComplete={shopAuthMode === 'signIn' ? 'current-password' : 'new-password'} value={shopAuthPassword} onChange={(event) => setShopAuthPassword(event.target.value)} required minLength={shopAuthMode === 'signUp' ? 12 : undefined} style={{ width: '100%', minHeight: '44px', boxSizing: 'border-box', padding: '0 42px 0 12px', border: '1px solid #cbd5e1', borderRadius: '8px', color: '#1b1b1b', fontSize: '14px' }} />
                     <button type="button" aria-label={shopAuthPasswordVisible ? 'Hide password' : 'Show password'} aria-pressed={shopAuthPasswordVisible} onClick={() => setShopAuthPasswordVisible((visible) => !visible)} style={{ position: 'absolute', top: '50%', right: '5px', transform: 'translateY(-50%)', display: 'grid', placeItems: 'center', width: '34px', height: '34px', border: 0, borderRadius: '6px', background: 'transparent', color: '#475569', cursor: 'pointer' }}>
                       <i className={`fa-solid ${shopAuthPasswordVisible ? 'fa-eye-slash' : 'fa-eye'}`} aria-hidden="true" />
                     </button>
@@ -2819,7 +3096,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
                   <label style={{ display: 'grid', gap: '6px', color: '#2e2a26', fontSize: '12px', fontWeight: 800 }}>
                     Confirm password
                     <span style={{ position: 'relative', display: 'block' }}>
-                      <input type={shopAuthConfirmPasswordVisible ? 'text' : 'password'} autoComplete="new-password" value={shopAuthConfirmPassword} onChange={(event) => setShopAuthConfirmPassword(event.target.value)} required minLength={8} style={{ width: '100%', minHeight: '44px', boxSizing: 'border-box', padding: '0 42px 0 12px', border: '1px solid #cbd5e1', borderRadius: '8px', color: '#1b1b1b', fontSize: '14px' }} />
+                      <input type={shopAuthConfirmPasswordVisible ? 'text' : 'password'} autoComplete="new-password" value={shopAuthConfirmPassword} onChange={(event) => setShopAuthConfirmPassword(event.target.value)} required minLength={12} style={{ width: '100%', minHeight: '44px', boxSizing: 'border-box', padding: '0 42px 0 12px', border: '1px solid #cbd5e1', borderRadius: '8px', color: '#1b1b1b', fontSize: '14px' }} />
                       <button type="button" aria-label={shopAuthConfirmPasswordVisible ? 'Hide confirm password' : 'Show confirm password'} aria-pressed={shopAuthConfirmPasswordVisible} onClick={() => setShopAuthConfirmPasswordVisible((visible) => !visible)} style={{ position: 'absolute', top: '50%', right: '5px', transform: 'translateY(-50%)', display: 'grid', placeItems: 'center', width: '34px', height: '34px', border: 0, borderRadius: '6px', background: 'transparent', color: '#475569', cursor: 'pointer' }}>
                         <i className={`fa-solid ${shopAuthConfirmPasswordVisible ? 'fa-eye-slash' : 'fa-eye'}`} aria-hidden="true" />
                       </button>
@@ -2864,7 +3141,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
         <main style={{ minHeight: 'calc(100vh - 76px)', padding: isSmallScreen ? '18px 14px 40px' : '32px 24px 56px', background: accountThemeColors.surface, color: accountThemeColors.text }}>
           <div style={{ width: 'min(1160px, 100%)', margin: '0 auto' }}>
             <button type="button" onClick={() => { setShopAccountPage(null); navigate('/shop'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', minHeight: '40px', padding: '0 13px', border: `1px solid ${accountThemeColors.border}`, borderRadius: '9px', background: accountThemeColors.card, color: accountThemeColors.text, fontWeight: 800, cursor: 'pointer' }}>
-              <i className="fa-solid fa-arrow-left" aria-hidden="true" /> Back to shop
+              Back to shop
             </button>
             <div style={{ display: 'grid', gridTemplateColumns: isSmallScreen ? '1fr' : '230px minmax(0, 1fr)', gap: '20px', marginTop: '20px', alignItems: 'start' }}>
               <aside aria-label="Account sections" style={{ display: isSmallScreen ? 'flex' : 'grid', gap: isSmallScreen ? '7px' : '4px', overflowX: isSmallScreen ? 'auto' : 'visible', padding: isSmallScreen ? '4px 0 9px' : '12px', border: `1px solid ${accountThemeColors.border}`, borderRadius: '13px', background: accountThemeColors.card }}>
@@ -2936,7 +3213,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
                 ) : null}
 
                 {shopAccountPage === 'messages' ? (
-                  activeShopConversation ? <div><button type="button" onClick={() => setActiveShopConversation(null)} style={{ marginBottom: '12px', border: 0, background: 'transparent', color: accountThemeColors.accent, fontWeight: 800, cursor: 'pointer' }}>← All messages</button><ProductChat product={{ id: activeShopConversation.product_id, title: activeShopConversation.product_title || 'Product conversation' }} /></div>
+                  activeShopConversation ? <div><button type="button" onClick={() => setActiveShopConversation(null)} style={{ marginBottom: '12px', border: 0, background: 'transparent', color: accountThemeColors.accent, fontWeight: 800, cursor: 'pointer' }}>All messages</button><ProductChat product={{ id: activeShopConversation.product_id, title: activeShopConversation.product_title || 'Product conversation' }} /></div>
                     : shopConversations.length ? <div style={{ display: 'grid', gap: '11px' }}>{shopConversations.map((conversation) => <article key={conversation.id} style={{ padding: '15px', border: `1px solid ${accountThemeColors.border}`, borderRadius: '10px' }}><strong>{conversation.product_title || 'Product conversation'}</strong><p style={{ margin: '7px 0', color: accountThemeColors.muted }}>{conversation.last_message || 'No messages yet.'}</p><small style={{ display: 'block', marginBottom: '9px', color: accountThemeColors.muted }}>Status: {conversation.status || 'open'}{conversation.unread_count ? ` · ${conversation.unread_count} unread` : ''}</small><button type="button" onClick={() => { try { window.localStorage.setItem(`paz-product-chat-${String(conversation.product_id || '')}`, conversation.token || ''); } catch (error) { console.error('Could not store the customer conversation token:', error); setShopAccountDataError('This conversation could not be opened on this device.'); return; } setActiveShopConversation(conversation); }} style={{ minHeight: '36px', padding: '0 11px', border: `1px solid ${accountThemeColors.border}`, borderRadius: '8px', background: accountThemeColors.softAccent, color: accountThemeColors.accent, fontWeight: 800, cursor: 'pointer' }}>Open conversation</button></article>)}</div> : !shopAccountDataBusy && !shopAccountDataError ? <p style={{ color: accountThemeColors.muted }}>You do not have any product messages yet.</p> : null
                 ) : null}
 
@@ -3026,8 +3303,115 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       ) : null}
 
       {/* Main Content */}
-      <div style={{ display: shopAccountPage ? 'none' : isProductPage ? 'contents' : 'block', maxWidth: '1400px', margin: '0 auto', padding: isSmallScreen ? '16px 14px 50px' : '20px 14px 50px', paddingLeft: isSmallScreen ? '14px' : '268px' }}>
-        <div style={{ display: isProductPage ? 'none' : 'grid', gridTemplateColumns: '1fr', gap: '20px' }}>
+      <div className="shop-page-main" style={{ display: shopAccountPage ? 'none' : isProductPage ? 'contents' : 'block', maxWidth: '1400px', margin: '0 auto', padding: isSmallScreen ? '16px 14px 50px' : '20px 14px 50px', paddingLeft: isSmallScreen ? '14px' : '268px' }}>
+        {isSmallScreen && !isProductPage && !shopAccountPage ? (
+          <div className="shop-mobile-content">
+            {mobileShopScreen === 'home' ? (
+              <>
+                <div className="shop-mobile-category-grid" aria-label="Shop categories">
+                  {mobileQuickCategories.map((category) => (
+                    <button key={category.name} type="button" className="shop-mobile-category" onClick={() => selectMobileShopCategory(category.name)}>
+                      <span className="shop-mobile-category-icon"><i className={`fa-solid fa-${category.icon}`} aria-hidden="true" /></span>
+                      <span>{category.name}</span>
+                    </button>
+                  ))}
+                  <button type="button" className="shop-mobile-category" onClick={() => setMobileShopScreen('categories')}>
+                    <span className="shop-mobile-category-icon"><i className="fa-solid fa-th-large" aria-hidden="true" /></span>
+                    <span>More</span>
+                  </button>
+                </div>
+                <div className="shop-mobile-section-heading">
+                  <div><h2>Recommended For You</h2><p>Books and resources selected for the PAZ community.</p></div>
+                  <button type="button" onClick={() => selectMobileShopCategory('All')}>See all</button>
+                </div>
+              </>
+            ) : mobileShopScreen === 'categories' ? (
+              <>
+                <div className="shop-mobile-section-heading">
+                  <div><h2>Categories</h2><p>Explore everything available in the PAZ Shop.</p></div>
+                </div>
+                <div className="shop-mobile-all-categories">
+                  {mobileAllCategories.map((category) => {
+                    const count = allShopProducts.filter((product) => matchesMobileShopCategory(product, category.name)).length;
+                    return (
+                      <button key={category.name} type="button" className="shop-mobile-category-row" onClick={() => selectMobileShopCategory(category.name)}>
+                        <span className="shop-mobile-category-icon"><i className={`fa-solid fa-${category.icon}`} aria-hidden="true" /></span>
+                        <span><strong>{category.name}</strong><small>{count ? `${count} products` : 'Coming soon'}</small></span>
+                        <i className="fa-solid fa-chevron-right" aria-hidden="true" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            ) : mobileShopScreen === 'profile' ? (
+              <section className="shop-mobile-profile">
+                <div className="shop-mobile-profile-card">
+                  {shopUser && shopAvatarUrl
+                    ? <img src={shopAvatarUrl} alt="" />
+                    : <span className="shop-mobile-profile-large-initial">{shopUser ? shopUserName.slice(0, 1).toUpperCase() : <i className="fa-solid fa-user" aria-hidden="true" />}</span>}
+                  <div><h2>{shopUser ? shopUserName : 'Welcome to PAZ Shop'}</h2><p>{shopUser?.email || 'Sign in to manage orders and your account.'}</p></div>
+                  {!shopUser ? (
+                    <div className="shop-mobile-profile-auth">
+                      <button type="button" onClick={() => { setShopAuthMode('signIn'); openShopAccount(); }}>Sign in</button>
+                      <button type="button" onClick={() => { setShopAuthMode('signUp'); openShopAccount(); }}>Create account</button>
+                    </div>
+                  ) : null}
+                </div>
+                <div className="shop-mobile-profile-menu">
+                  {shopProfileMenu.map(([page, label, icon]) => (
+                    <button key={page} type="button" onClick={() => {
+                      if (!shopUser && !['support', 'about', 'vendor'].includes(page)) {
+                        setShopAuthMode('signIn');
+                        openShopAccount();
+                        return;
+                      }
+                      openShopAccountPage(page);
+                    }}>
+                      <i className={`fa-solid fa-${icon}`} aria-hidden="true" />
+                      <span>{label}</span>
+                      <i className="fa-solid fa-chevron-right" aria-hidden="true" />
+                    </button>
+                  ))}
+                  {shopUser ? <button type="button" className="shop-mobile-signout" onClick={() => void signOutShopAccount()}><i className="fa-solid fa-right-from-bracket" aria-hidden="true" /><span>Sign out</span></button> : null}
+                </div>
+              </section>
+            ) : (
+              <>
+                <div className="shop-mobile-section-heading">
+                  <div>
+                    <h2>{mobileShopScreen === 'favorites' ? 'Favorites' : mobileShopCategoryFilter === 'All' ? 'All Products' : mobileShopCategoryFilter}</h2>
+                    <p>{mobileScreenProducts.length} {mobileScreenProducts.length === 1 ? 'product' : 'products'}</p>
+                  </div>
+                  {mobileShopScreen === 'listing' ? <button type="button" onClick={() => setMobileShopScreen('categories')}>Categories</button> : null}
+                </div>
+                {mobileShopScreen === 'listing' ? (
+                  <div className="shop-mobile-category-chips" aria-label="Browse product categories">
+                    <button type="button" className={mobileShopCategoryFilter === 'All' ? 'is-active' : ''} onClick={() => selectMobileShopCategory('All')}>All</button>
+                    {mobileAllCategories.map((category) => (
+                      <button key={category.name} type="button" className={mobileShopCategoryFilter === category.name ? 'is-active' : ''} onClick={() => selectMobileShopCategory(category.name)}>{category.name}</button>
+                    ))}
+                  </div>
+                ) : null}
+              </>
+            )}
+
+            {!['categories', 'profile'].includes(mobileShopScreen) ? (
+              mobileScreenProducts.length ? (
+                <div className={`shop-mobile-products${mobileShopScreen === 'listing' ? ' is-list' : ''}`}>
+                  {mobileScreenProducts.map((product) => renderMobileProductCard(product, mobileShopScreen === 'listing' ? 'row' : 'grid'))}
+                </div>
+              ) : (
+                <div className="shop-mobile-empty-state">
+                  <i className={`fa-solid ${mobileShopScreen === 'favorites' ? 'fa-heart' : 'fa-book-open'}`} aria-hidden="true" />
+                  <strong>{mobileShopScreen === 'favorites' ? 'No favorites yet' : mobileShopScreen === 'home' ? 'No books found' : mobileCategoryComingSoon ? 'Coming soon' : 'No products found'}</strong>
+                  <p>{mobileShopScreen === 'favorites' ? 'Save products you love and find them here.' : mobileCategoryComingSoon ? 'This category is coming soon. Explore the products currently available in the Shop.' : searchTerm ? 'Try another search or choose a different category.' : 'Try another category or browse all Shop products.'}</p>
+                  {mobileShopScreen !== 'favorites' ? <button type="button" onClick={() => selectMobileShopCategory('All')}>Browse all products</button> : null}
+                </div>
+              )
+            ) : null}
+          </div>
+        ) : null}
+        <div className="shop-classic-catalog" style={{ display: isProductPage ? 'none' : 'grid', gridTemplateColumns: '1fr', gap: '20px' }}>
           {!isSmallScreen && (
             <aside style={{ 
               background: '#fff', 
@@ -3532,7 +3916,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
                     color: currentPage === 1 ? '#999' : '#111'
                   }}
                 >
-                  ← Previous
+                  Previous
                 </button>
 
                 {[...Array(totalPages)].map((_, i) => {
@@ -3583,7 +3967,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
                     color: currentPage === totalPages ? '#999' : '#111'
                   }}
                 >
-                  Next →
+                  Next
                 </button>
               </div>
             )}
@@ -3681,7 +4065,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
                   <div style={{ color: '#f97316', fontSize: '0.72rem', fontWeight: 800, letterSpacing: '0.1em', textTransform: 'uppercase', marginBottom: '6px' }}>{selectedProduct.category || 'Product'}</div>
                   <h2 id="product-details-title" style={{ margin: 0, color: '#111827', fontSize: isSmallScreen ? '1.3rem' : '1.7rem', lineHeight: 1.2 }}>{selectedProduct.title}</h2>
                 </div>
-                <button type="button" onClick={() => { setSelectedProduct(null); navigate(shopUrl); }} aria-label={isProductPage ? 'Return to shop' : 'Close product details'} style={{ width: '34px', height: '34px', border: '1px solid #d1d5db', borderRadius: '50%', background: '#fff', color: '#334155', fontSize: '1.2rem', cursor: 'pointer', flexShrink: 0 }}>{isProductPage ? '←' : '×'}</button>
+                <button type="button" onClick={() => { setSelectedProduct(null); navigate(shopUrl); }} aria-label={isProductPage ? 'Return to shop' : 'Close product details'} style={{ width: '34px', height: '34px', border: '1px solid #d1d5db', borderRadius: '50%', background: '#fff', color: '#334155', fontSize: isProductPage ? '.62rem' : '1.2rem', fontWeight: 800, cursor: 'pointer', flexShrink: 0 }}>{isProductPage ? 'Back' : '×'}</button>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: isSmallScreen ? '1fr' : '140px minmax(0, 1fr)', gap: isSmallScreen ? '8px' : '16px', alignItems: 'start' }}>
@@ -3807,8 +4191,9 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
 
         {selectedProduct && isProductPage && !cartOpen && !releaseNotificationProduct && (
           <div role="region" aria-label="Product quick actions" style={{ position: 'fixed', zIndex: 220, right: 0, bottom: 0, left: 0, padding: '10px 16px calc(10px + env(safe-area-inset-bottom))', borderTop: '1px solid #e2e8f0', background: 'rgba(255, 255, 255, 0.97)', boxShadow: '0 -8px 24px rgba(15, 23, 42, 0.1)', backdropFilter: 'blur(10px)' }}>
-            <div style={{ display: 'flex', gap: '10px', width: 'min(980px, 100%)', margin: '0 auto' }}>
+            <div style={{ display: 'flex', flexWrap: isSmallScreen ? 'wrap' : 'nowrap', gap: '10px', width: 'min(980px, 100%)', margin: '0 auto' }}>
               <button type="button" onClick={() => { setSelectedProduct(null); navigate(shopUrl); }} style={{ flex: '0 1 220px', minHeight: '48px', padding: '11px 16px', border: '1px solid #f97316', borderRadius: '8px', background: '#fff7ed', color: '#c2410c', fontWeight: 800, cursor: 'pointer' }}>Shop more</button>
+              {isSmallScreen ? <button type="button" onClick={() => openMobileMentorOrder(`Please help me order ${selectedProduct.title}.`)} style={{ flex: '1 1 100%', minHeight: '44px', padding: '10px 14px', border: '1px solid #417e6c', borderRadius: '8px', background: '#e7f2ee', color: '#356656', fontWeight: 800, cursor: 'pointer' }}>Ask Mentor to order</button> : null}
               <button type="button" onClick={() => checkoutProduct(selectedProduct)} disabled={selectedProductOutOfStock || (!selectedProductAvailability?.available && selectedProductAvailability?.reason !== 'not-released')} style={{ flex: 1, minHeight: '48px', padding: '11px 16px', border: 0, borderRadius: '8px', background: selectedProductOutOfStock || (!selectedProductAvailability?.available && selectedProductAvailability?.reason !== 'not-released') ? '#e5e7eb' : '#166534', color: selectedProductOutOfStock || (!selectedProductAvailability?.available && selectedProductAvailability?.reason !== 'not-released') ? '#64748b' : '#fff', fontWeight: 800, cursor: selectedProductOutOfStock || (!selectedProductAvailability?.available && selectedProductAvailability?.reason !== 'not-released') ? 'not-allowed' : 'pointer' }}>
                 {selectedProductOutOfStock ? 'Out of stock' : selectedProductAvailability?.reason === 'not-released' ? 'Notify me' : 'Download'}
               </button>
@@ -4323,6 +4708,123 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
           </div>
         )}
       </div>
+
+      {isSmallScreen && !isProductPage && !shopAccountPage && !cartOpen ? (
+        <nav className="shop-mobile-bottom-nav" aria-label="PAZ Shop navigation">
+          {[
+            ['home', 'house', 'Home'],
+            ['categories', 'th-large', 'Categories'],
+            ['mentor', 'robot', 'Mentor'],
+            ['favorites', 'heart', 'Favorites'],
+            ['profile', 'user', 'Profile'],
+          ].map(([screen, icon, label]) => {
+            const active = screen === 'mentor' ? mentorOrderVisible : mobileShopScreen === screen;
+            return (
+              <button
+                key={screen}
+                type="button"
+                className={active ? 'is-active' : ''}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => {
+                  if (screen === 'mentor') {
+                    openMobileMentorOrder();
+                    return;
+                  }
+                  setShopAccountPage(null);
+                  setMobileShopScreen(screen);
+                  if (screen === 'home' || screen === 'categories' || screen === 'favorites') {
+                    setSelectedCategory('All');
+                    setMobileShopCategoryFilter('All');
+                  }
+                }}
+              >
+                <span className="shop-mobile-nav-icon">
+                  <i className={`fa-solid fa-${icon}`} aria-hidden="true" />
+                  {screen === 'mentor' && cart.length ? <span className="shop-mobile-nav-badge">{cart.reduce((count, item) => count + item.quantity, 0)}</span> : null}
+                </span>
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </nav>
+      ) : null}
+
+      {isSmallScreen && mentorOrderVisible ? (
+        <div className="shop-mentor-backdrop" onClick={() => setMentorOrderVisible(false)}>
+          <section
+            className="shop-mentor-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Mentor Charles shop ordering assistant"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="shop-mentor-header">
+              <span className="shop-mentor-avatar"><i className="fa-solid fa-robot" aria-hidden="true" /></span>
+              <span><strong>Mentor Charles</strong><small>PAZ shop ordering assistant</small></span>
+              <button type="button" aria-label="Close Mentor Charles" onClick={() => setMentorOrderVisible(false)}><i className="fa-solid fa-xmark" aria-hidden="true" /></button>
+            </header>
+            <div className="shop-mentor-messages" aria-live="polite">
+              {mentorMessages.map((message, index) => (
+                <div key={`${message.role}-${index}`} className={`shop-mentor-message-row ${message.role === 'user' ? 'is-user' : ''}`}>
+                  <div className={`shop-mentor-bubble ${message.role === 'user' ? 'is-user' : ''}`}>
+                    <p>{message.text}</p>
+                    {message.recommendations?.map((recommendation) => {
+                      const product = allShopProducts.find((item) => String(item.id) === recommendation.productId);
+                      if (!product) return null;
+                      return (
+                        <div key={recommendation.productId} className="shop-mentor-recommendation">
+                          <ProductCover product={product} />
+                          <span><strong>{product.title}</strong><small>{productPriceLabel(product)} · Suggested quantity: {recommendation.quantity}</small></span>
+                          <button type="button" onClick={() => {
+                            if (addMentorRecommendationToCart(product, recommendation.quantity)) {
+                              setMentorError('');
+                              setMentorMessages((current) => [...current, {
+                                role: 'assistant',
+                                text: `${product.title} has been added to your order. Ask me to add another item or review your order when you’re ready.`,
+                              }]);
+                            } else {
+                              setMentorError('That item could not be added. It may be out of stock, exceed the available quantity, or use a different currency from the rest of your order.');
+                            }
+                          }}>Add</button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+              {mentorBusy ? <p className="shop-mentor-loading" role="status"><i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> Mentor Charles is checking the shop…</p> : null}
+            </div>
+            {!shopUser ? (
+              <div className="shop-mentor-sign-in">
+                <span>Sign in to ask Mentor Charles to build your order.</span>
+                <button type="button" onClick={() => { setMentorOrderVisible(false); setShopAuthMode('signIn'); openShopAccount(); }}>Sign in</button>
+              </div>
+            ) : null}
+            {mentorError ? <p className="shop-mentor-error" role="alert">{mentorError}</p> : null}
+            {cart.length ? (
+              <button type="button" className="shop-mentor-checkout" onClick={() => { setMentorOrderVisible(false); setCartOpen(true); }}>
+                <i className="fa-solid fa-bag-shopping" aria-hidden="true" />
+                Review order &amp; checkout ({cart.reduce((count, item) => count + item.quantity, 0)})
+              </button>
+            ) : null}
+            <form className="shop-mentor-composer" onSubmit={(event) => { event.preventDefault(); void sendMentorMessage(); }}>
+              <textarea
+                value={mentorDraft}
+                onChange={(event) => setMentorDraft(event.target.value)}
+                maxLength={600}
+                rows={2}
+                placeholder="What would you like to order?"
+                aria-label="Message Mentor Charles"
+                disabled={!shopUser || mentorBusy}
+              />
+              <button type="submit" aria-label="Send message" disabled={!mentorDraft.trim() || !shopUser || mentorBusy}>
+                {mentorBusy ? <i className="fa-solid fa-spinner fa-spin" aria-hidden="true" /> : <i className="fa-solid fa-paper-plane" aria-hidden="true" />}
+              </button>
+            </form>
+            <p className="shop-mentor-disclaimer">Mentor Charles can recommend and add shop items. Review your order and complete payment securely at checkout.</p>
+          </section>
+        </div>
+      ) : null}
 
       <style>{`
         .checkout-phone-fields {

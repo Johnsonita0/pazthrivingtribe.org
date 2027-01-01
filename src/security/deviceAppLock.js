@@ -19,8 +19,8 @@ const fromBase64Url = (value) => {
 const getStorageKey = (prefix, userId) => `${prefix}${userId}`;
 
 const validatePin = (pin) => {
-  if (!/^\d{6,12}$/.test(pin)) {
-    throw new Error('Choose a PIN with 6 to 12 digits.');
+  if (!/^\d{4}$/.test(pin)) {
+    throw new Error('Choose a 4-digit PIN.');
   }
 };
 
@@ -43,13 +43,16 @@ export async function hashDevicePin(pin) {
   return {
     algorithm: 'PBKDF2-SHA256',
     iterations: PIN_ITERATIONS,
+    pinLength: 4,
     salt: toBase64Url(salt),
     hash: toBase64Url(hash)
   };
 }
 
 export async function verifyDevicePin(pin, pinRecord) {
-  if (!/^\d{6,12}$/.test(pin) || pinRecord?.algorithm !== 'PBKDF2-SHA256'
+  const isCurrentPin = pinRecord?.pinLength === 4 && /^\d{4}$/.test(pin);
+  const isLegacyPin = pinRecord?.pinLength === undefined && /^\d{6,12}$/.test(pin);
+  if ((!isCurrentPin && !isLegacyPin) || pinRecord?.algorithm !== 'PBKDF2-SHA256'
     || !Number.isInteger(pinRecord.iterations) || pinRecord.iterations < 100000 || pinRecord.iterations > 1000000
     || typeof pinRecord.salt !== 'string' || typeof pinRecord.hash !== 'string') {
     return false;
@@ -72,6 +75,7 @@ export function readDeviceLock(userId) {
   const record = JSON.parse(saved);
   if (record?.version !== 1 || record.pin?.algorithm !== 'PBKDF2-SHA256'
     || !Number.isInteger(record.pin.iterations) || record.pin.iterations < 100000 || record.pin.iterations > 1000000
+    || (record.pin.pinLength !== undefined && record.pin.pinLength !== 4)
     || typeof record.pin.salt !== 'string'
     || typeof record.pin.hash !== 'string') {
     throw new Error('The saved device lock is invalid. Reset it on this device to continue.');
