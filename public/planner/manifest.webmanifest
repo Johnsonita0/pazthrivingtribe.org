@@ -3,7 +3,7 @@
   "name": "PAZ My Growth Planner",
   "short_name": "My Growth",
   "description": "A thoughtful space to reflect, set goals and grow year after year.",
-  "start_url": "/planner/",
+  "start_url": "/planner/?pwa=planner",
   "scope": "/planner/",
   "display": "standalone",
   "orientation": "portrait",

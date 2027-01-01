@@ -3,7 +3,7 @@
   "name": "PAZ World — Solution Chat",
   "short_name": "PAZ World",
   "description": "Faith-based encouragement and Bible study tools from PAZ Thriving Tribe.",
-  "start_url": "/paz-world/",
+  "start_url": "/paz-world/?pwa=world",
   "scope": "/paz-world/",
   "display": "standalone",
   "orientation": "any",

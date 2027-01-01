@@ -1153,6 +1153,15 @@ export default function SolutionChatPage() {
     setProfileBusy(true);
     setProfileError('');
     setProfileNotice('');
+    const useDesktopPwaPopup = isPwaInstalled();
+    const oauthPopup = useDesktopPwaPopup
+      ? window.open('', 'paz-world-google-auth', 'popup=yes,width=520,height=720,left=120,top=80')
+      : null;
+    if (useDesktopPwaPopup && !oauthPopup) {
+      setProfileError('Allow pop-ups for PAZ World, then try Google sign-in again.');
+      setProfileBusy(false);
+      return;
+    }
     try {
       if (isSupabaseStub) throw new Error('Account access is temporarily unavailable until Supabase is configured.');
       if (authModalMode === 'signUp' && !authModalConsent) {
@@ -1167,12 +1176,35 @@ export default function SolutionChatPage() {
       });
       if (error) throw error;
       if (!data?.url) throw new Error('Google sign-in could not be started.');
-      window.location.assign(data.url);
+      if (oauthPopup) oauthPopup.location.assign(data.url);
+      else window.location.assign(data.url);
     } catch (error) {
       setProfileError(error?.message || 'Google sign-in could not be completed. Please try again.');
       setProfileBusy(false);
     }
   };
+
+  useEffect(() => {
+    const handleOAuthPopupMessage = (event) => {
+      if (event.origin !== window.location.origin || event.data?.type !== 'paz-world-oauth-success') return;
+      window.location.reload();
+    };
+    window.addEventListener('message', handleOAuthPopupMessage);
+    return () => window.removeEventListener('message', handleOAuthPopupMessage);
+  }, []);
+
+  useEffect(() => {
+    if (!profileSession?.user?.id || !window.opener) return;
+    const callbackUrl = new URL(window.location.href);
+    if (!callbackUrl.searchParams.has('code') && !callbackUrl.searchParams.has('error')) return;
+    try {
+      window.opener.postMessage({ type: 'paz-world-oauth-success' }, window.location.origin);
+    } catch (error) {
+      console.error('Could not return the PAZ World Google sign-in result:', error);
+      return;
+    }
+    window.close();
+  }, [profileSession?.user?.id]);
 
   const handleProfileSignOut = async () => {
     setProfileBusy(true);

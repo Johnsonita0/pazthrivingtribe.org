@@ -1728,6 +1728,16 @@ function PlannerPage() {
     }
     setAuthBusy(true);
     savePendingAccountWelcome({ year: DEFAULT_PLAN_YEAR, provider: 'google' });
+    const useDesktopPwaPopup = isPlannerInstalled();
+    const oauthPopup = useDesktopPwaPopup
+      ? window.open('', 'paz-planner-google-auth', 'popup=yes,width=520,height=720,left=120,top=80')
+      : null;
+    if (useDesktopPwaPopup && !oauthPopup) {
+      clearPendingAccountWelcome();
+      setAuthError('Allow pop-ups for PAZ Planner, then try Google sign-in again.');
+      setAuthBusy(false);
+      return;
+    }
     try {
       const launchState = getPlannerLaunchState();
       const redirectUrl = new URL('/planner/', window.location.origin);
@@ -1741,7 +1751,8 @@ function PlannerPage() {
         }
       });
       if (error) throw error;
-      if (data?.url) window.location.assign(data.url);
+      if (data?.url && oauthPopup) oauthPopup.location.assign(data.url);
+      else if (data?.url) window.location.assign(data.url);
       else throw new Error('Google sign-in could not be started.');
     } catch (error) {
       clearPendingAccountWelcome();
@@ -1749,6 +1760,28 @@ function PlannerPage() {
       setAuthBusy(false);
     }
   };
+
+  useEffect(() => {
+    const handleOAuthPopupMessage = (event) => {
+      if (event.origin !== window.location.origin || event.data?.type !== 'paz-planner-oauth-success') return;
+      window.location.reload();
+    };
+    window.addEventListener('message', handleOAuthPopupMessage);
+    return () => window.removeEventListener('message', handleOAuthPopupMessage);
+  }, []);
+
+  useEffect(() => {
+    if (!session?.user?.id || !window.opener) return;
+    const callbackUrl = new URL(window.location.href);
+    if (!callbackUrl.searchParams.has('code') && !callbackUrl.searchParams.has('error')) return;
+    try {
+      window.opener.postMessage({ type: 'paz-planner-oauth-success' }, window.location.origin);
+    } catch (error) {
+      console.error('Could not return the Planner Google sign-in result:', error);
+      return;
+    }
+    window.close();
+  }, [session?.user?.id]);
 
   const updateProfilePhoto = async (event) => {
     const input = event.currentTarget;

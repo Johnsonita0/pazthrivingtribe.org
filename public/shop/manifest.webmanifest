@@ -3,7 +3,7 @@
   "name": "PAZ Shop",
   "short_name": "PAZ Shop",
   "description": "Shop PAZ books, digital resources, and marketplace products.",
-  "start_url": "/shop/",
+  "start_url": "/shop/?pwa=shop",
   "scope": "/shop/",
   "display": "standalone",
   "orientation": "any",
