@@ -1159,6 +1159,9 @@ export default function SolutionChatPage() {
       console.error('Could not save the PAZ World OAuth scope:', error);
     }
     const useDesktopPwaExternalWindow = isPwaInstalled();
+    const oauthWindow = useDesktopPwaExternalWindow
+      ? window.open('about:blank', '_blank', 'popup=yes,width=520,height=720,left=120,top=80')
+      : null;
     try {
       if (isSupabaseStub) throw new Error('Account access is temporarily unavailable until Supabase is configured.');
       if (authModalMode === 'signUp' && !authModalConsent) {
@@ -1173,9 +1176,10 @@ export default function SolutionChatPage() {
       });
       if (error) throw error;
       if (!data?.url) throw new Error('Google sign-in could not be started.');
-      if (useDesktopPwaExternalWindow) {
-        const oauthWindow = window.open(data.url, '_blank', 'popup=yes,width=520,height=720,left=120,top=80');
-        if (!oauthWindow) window.location.assign(data.url);
+      if (oauthWindow) {
+        oauthWindow.location.replace(data.url);
+      } else if (useDesktopPwaExternalWindow) {
+        window.location.assign(data.url);
       } else {
         window.location.assign(data.url);
       }

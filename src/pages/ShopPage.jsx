@@ -2574,6 +2574,9 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     setShopAuthError('');
     setShopAuthNotice('');
     const useDesktopPwaExternalWindow = provider === 'google' && isShopPwaStandalone();
+    const oauthWindow = useDesktopPwaExternalWindow
+      ? window.open('about:blank', '_blank', 'popup=yes,width=520,height=720,left=120,top=80')
+      : null;
     if (provider === 'google') {
       try {
         window.localStorage.setItem('paz-oauth-pwa-scope', 'shop');
@@ -2595,9 +2598,10 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       });
       if (error) throw error;
       if (!data.url) throw new Error(`${provider} sign-in could not be started.`);
-      if (useDesktopPwaExternalWindow) {
-        const oauthWindow = window.open(data.url, '_blank', 'popup=yes,width=520,height=720,left=120,top=80');
-        if (!oauthWindow) window.location.assign(data.url);
+      if (oauthWindow) {
+        oauthWindow.location.replace(data.url);
+      } else if (useDesktopPwaExternalWindow) {
+        window.location.assign(data.url);
       } else {
         window.location.assign(data.url);
       }

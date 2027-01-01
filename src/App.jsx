@@ -534,6 +534,45 @@ function AppApplication() {
     };
     const handleOAuthPopupMessage = async (event) => {
       if (event.origin !== window.location.origin) return;
+      if (event.data?.type === 'paz-oauth-callback') {
+        const scope = activePwaAuthScope;
+        if (!scope) return;
+        const callbackCode = String(event.data?.code || '');
+        const callbackAccessToken = String(event.data?.access_token || '');
+        const callbackRefreshToken = String(event.data?.refresh_token || '');
+        try {
+          if (callbackCode) {
+            const { error } = await pwaAuthClients[scope].auth.exchangeCodeForSession(callbackCode);
+            if (error) throw error;
+          } else if (callbackAccessToken && callbackRefreshToken) {
+            const { error } = await pwaAuthClients[scope].auth.setSession({
+              access_token: callbackAccessToken,
+              refresh_token: callbackRefreshToken
+            });
+            if (error) throw error;
+          } else {
+            return;
+          }
+        } catch (error) {
+          console.error(`Could not restore the ${scope} PWA OAuth callback:`, error);
+          return;
+        }
+        let target = scope === 'shop'
+          ? '/shop/?pwa=shop'
+          : scope === 'planner'
+            ? '/planner/?pwa=planner'
+            : '/paz-world/?pwa=world';
+        if (scope === 'planner') {
+          const plannerTarget = new URL(target, window.location.origin);
+          const year = String(event.data?.params?.year || '');
+          const mentorStep = String(event.data?.params?.mentorStep || '');
+          if (year) plannerTarget.searchParams.set('year', year);
+          if (mentorStep) plannerTarget.searchParams.set('mentorStep', mentorStep);
+          target = `${plannerTarget.pathname}${plannerTarget.search}`;
+        }
+        window.location.assign(target);
+        return;
+      }
       const target = oauthScopes[event.data?.type];
       if (!target) return;
       const accessToken = String(event.data?.session?.access_token || '');
@@ -553,12 +592,15 @@ function AppApplication() {
     };
     window.addEventListener('message', handleOAuthPopupMessage);
     return () => window.removeEventListener('message', handleOAuthPopupMessage);
-  }, []);
+  }, [activePwaAuthScope]);
 
   useEffect(() => {
     const callbackUrl = new URL(window.location.href);
     const code = callbackUrl.searchParams.get('code');
-    if (!code || callbackUrl.pathname !== '/') return;
+    const callbackHash = new URLSearchParams(callbackUrl.hash.slice(1));
+    const accessToken = callbackHash.get('access_token') || '';
+    const refreshToken = callbackHash.get('refresh_token') || '';
+    if ((!code && !(accessToken && refreshToken)) || callbackUrl.pathname !== '/') return;
     let active = true;
     const queryScope = callbackUrl.searchParams.get('oauth_scope') || '';
     const markerScope = queryScope || (() => {
@@ -587,13 +629,41 @@ function AppApplication() {
       if (mentorStep) plannerTarget.searchParams.set('mentorStep', mentorStep);
       target = `${plannerTarget.pathname}${plannerTarget.search}`;
     }
-    if (!target) return;
+    if (!target) {
+      if (window.opener) {
+        try {
+          window.opener.postMessage({
+            type: 'paz-oauth-callback',
+            code,
+            access_token: accessToken,
+            refresh_token: refreshToken,
+            params: {
+              year: callbackUrl.searchParams.get('year') || '',
+              mentorStep: callbackUrl.searchParams.get('mentorStep') || ''
+            }
+          }, window.location.origin);
+        } catch (error) {
+          console.error('Could not return the PWA OAuth callback to the opener:', error);
+        }
+        window.close();
+      }
+      return;
+    }
     const exchange = async () => {
       let exchangedSession = null;
       try {
-        const { data, error } = await pwaAuthClients[markerScope].auth.exchangeCodeForSession(code);
-        if (error) throw error;
-        exchangedSession = data?.session || null;
+        if (code) {
+          const { data, error } = await pwaAuthClients[markerScope].auth.exchangeCodeForSession(code);
+          if (error) throw error;
+          exchangedSession = data?.session || null;
+        } else {
+          const { data, error } = await pwaAuthClients[markerScope].auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken
+          });
+          if (error) throw error;
+          exchangedSession = data?.session || null;
+        }
       } catch (error) {
         console.error('Could not complete the PAZ OAuth callback:', error);
       } finally {

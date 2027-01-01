@@ -1734,6 +1734,9 @@ function PlannerPage() {
       console.error('Could not save the PAZ Planner OAuth scope:', error);
     }
     const useDesktopPwaExternalWindow = isPlannerInstalled();
+    const oauthWindow = useDesktopPwaExternalWindow
+      ? window.open('about:blank', '_blank', 'popup=yes,width=520,height=720,left=120,top=80')
+      : null;
     try {
       const launchState = getPlannerLaunchState();
       const redirectUrl = new URL('/?oauth_scope=planner', window.location.origin);
@@ -1747,9 +1750,10 @@ function PlannerPage() {
         }
       });
       if (error) throw error;
-      if (data?.url && useDesktopPwaExternalWindow) {
-        const oauthWindow = window.open(data.url, '_blank', 'popup=yes,width=520,height=720,left=120,top=80');
-        if (!oauthWindow) window.location.assign(data.url);
+      if (data?.url && oauthWindow) {
+        oauthWindow.location.replace(data.url);
+      } else if (data?.url && useDesktopPwaExternalWindow) {
+        window.location.assign(data.url);
       } else if (data?.url) window.location.assign(data.url);
       else throw new Error('Google sign-in could not be started.');
     } catch (error) {
