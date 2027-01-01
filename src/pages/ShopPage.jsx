@@ -928,6 +928,28 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   }, []);
 
   useEffect(() => {
+    const handleOAuthPopupMessage = (event) => {
+      if (event.origin !== window.location.origin || event.data?.type !== 'paz-shop-oauth-success') return;
+      window.location.reload();
+    };
+    window.addEventListener('message', handleOAuthPopupMessage);
+    return () => window.removeEventListener('message', handleOAuthPopupMessage);
+  }, []);
+
+  useEffect(() => {
+    if (!shopAuthSession?.user?.id || !window.opener) return;
+    const callbackUrl = new URL(window.location.href);
+    if (!callbackUrl.searchParams.has('code') && !callbackUrl.searchParams.has('error')) return;
+    try {
+      window.opener.postMessage({ type: 'paz-shop-oauth-success' }, window.location.origin);
+    } catch (error) {
+      console.error('Could not return the Google sign-in result to PAZ Shop:', error);
+      return;
+    }
+    window.close();
+  }, [shopAuthSession?.user?.id]);
+
+  useEffect(() => {
     let active = true;
     const checkShopPushSettings = async () => {
       await Promise.resolve();
@@ -2438,6 +2460,16 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     setShopAuthAction('account');
     setShopAuthError('');
     setShopAuthNotice('');
+    const useDesktopPwaPopup = provider === 'google' && isShopPwaStandalone();
+    const oauthPopup = useDesktopPwaPopup
+      ? window.open('', 'paz-shop-google-auth', 'popup=yes,width=520,height=720,left=120,top=80')
+      : null;
+    if (useDesktopPwaPopup && !oauthPopup) {
+      setShopAuthError('Allow pop-ups for PAZ Shop, then try Google sign-in again.');
+      setShopAuthBusy(false);
+      setShopAuthAction('');
+      return;
+    }
     try {
       if (isSupabaseStub) throw new Error('Customer accounts are unavailable because Supabase is not configured.');
       if (shopAuthMode === 'signUp' && shopAuthPassword.length < 12) {
@@ -2568,7 +2600,11 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       });
       if (error) throw error;
       if (!data.url) throw new Error(`${provider} sign-in could not be started.`);
-      window.location.assign(data.url);
+      if (oauthPopup) {
+        oauthPopup.location.assign(data.url);
+      } else {
+        window.location.assign(data.url);
+      }
     } catch (error) {
       setShopAuthError(error?.message || `${provider} sign-in could not be completed.`);
       setShopAuthBusy(false);
