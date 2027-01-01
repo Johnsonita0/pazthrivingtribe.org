@@ -630,6 +630,7 @@ const promotionalProductUrl = (value) => {
 const promotionalProductKey = (value) => {
   try {
     const parsedUrl = new URL(String(value || ''), window.location.origin);
+    if (parsedUrl.pathname === '/shop/vendor' || parsedUrl.pathname === '/vendor') return '';
     const pathProduct = parsedUrl.pathname.startsWith('/shop/') ? parsedUrl.pathname.slice('/shop/'.length) : '';
     return decodeURIComponent(parsedUrl.searchParams.get('product') || pathProduct).trim().toLowerCase();
   } catch {
@@ -1278,8 +1279,13 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   const activePromotionalItems = isIndependenceDay
     ? [...independencePromotionalItems, ...(bookHasStock ? [independenceBookPromotion] : [])]
     : regularPromotionalItems;
-  const activePromotionalIndex = activePromotionalSlide % activePromotionalItems.length;
-  const activePromotionalItem = activePromotionalItems[activePromotionalIndex];
+  const activePromotionalIndex = activePromotionalItems.length ? activePromotionalSlide % activePromotionalItems.length : 0;
+  const activePromotionalItem = activePromotionalItems[activePromotionalIndex] || {
+    eyebrow: 'PAZ Marketplace',
+    title: 'Publish your books and earn from every sale.',
+    action: 'Register as a vendor',
+    url: '/shop/vendor'
+  };
   const promotionalSlideCount = activePromotionalItems.length;
   const activePromotionalProduct = findPromotionalProduct(activePromotionalItem);
   const activePromotionalCover = activePromotionalItem?.image || (activePromotionalProduct ? resolveProductCover(activePromotionalProduct) : '');
