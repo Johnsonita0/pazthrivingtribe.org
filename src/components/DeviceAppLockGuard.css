@@ -109,11 +109,13 @@ html[data-paz-app-locked="true"]::before {
 }
 
 .device-app-lock-pin-input legend {
-  margin: 0;
+  width: 100%;
+  margin: 0 auto;
   padding: 0;
   color: #344b3d;
   font-size: 13px;
   font-weight: 700;
+  text-align: center;
 }
 
 .device-app-lock-form input[type="password"] {
@@ -132,7 +134,8 @@ html[data-paz-app-locked="true"]::before {
 
 .device-app-lock-pin-boxes {
   display: grid;
-  width: min(100%, 260px);
+  width: 264px;
+  max-width: 100%;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 9px;
   margin-inline: auto;
