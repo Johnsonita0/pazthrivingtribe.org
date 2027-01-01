@@ -44,7 +44,7 @@ export default function CustomerSupportChat({ planner = false }) {
         hideTimer = window.setTimeout(() => {
           setTipVisible(false);
           scheduleTip();
-        }, 3000);
+        }, 5000);
       }, 12000);
     };
 
