@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { Routes, Route, Link, Navigate, useLocation, useParams, useNavigate } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 import DeviceAppLockGuard from './components/DeviceAppLockGuard';
+import { consumePwaOAuthReturn } from './utils/pwaOAuthReturn';
 const MaintenancePage = lazy(() => import('./pages/MaintenancePage'));
 const TeensKidsMenu = lazy(() => import('./TeensKidsMenu'));
 const ThriverRegistrationModal = lazy(() => import('./ThriverRegistrationModal'));
@@ -475,6 +476,14 @@ function AppApplication() {
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const location = useLocation();
+  useEffect(() => {
+    if (!session) return;
+    const returnTo = consumePwaOAuthReturn();
+    if (!returnTo) return;
+    const currentRoute = `${location.pathname}${location.search}${location.hash}`;
+    if (currentRoute !== returnTo) navigate(returnTo, { replace: true });
+  }, [location.hash, location.pathname, location.search, navigate, session]);
+
   useEffect(() => {
     const pathname = location.pathname.replace(/\/+$/, '') || '/';
     const manifestUrl = pathname === '/shop'

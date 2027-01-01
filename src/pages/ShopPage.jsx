@@ -3,6 +3,7 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import confetti from 'canvas-confetti';
 import { getCountries, getCountryCallingCode, isValidPhoneNumber, parsePhoneNumberFromString } from 'libphonenumber-js';
 import { isSupabaseStub, setWebAuthRememberMe, supabase } from '../supabaseClient';
+import { clearPwaOAuthReturn, rememberPwaOAuthReturn } from '../utils/pwaOAuthReturn';
 import ProductCover, { resolveProductCover } from '../components/ProductCover';
 import ProductChat from '../components/ProductChat';
 import LegalDocumentModal from '../components/LegalDocumentModal';
@@ -33,6 +34,75 @@ const orderTrackingLabel = (status) =>
   orderTrackingStages.find(([value]) => value === status)?.[1]
   || (status === 'cancelled' ? 'Cancelled' : 'Order placed');
 
+const getShopCategoryIllustrationType = (category) => {
+  if (/\b(groceries|grocery|food|supermarket)\b/i.test(category)) return 'groceries';
+  if (/\b(gadgets?|electronics?|technology|devices?|accessories)\b/i.test(category)) return 'gadgets';
+  if (/\b(journals?|planners?)\b/i.test(category)) return 'journals';
+  if (/\b(digital|downloads?|courses?|templates?)\b/i.test(category)) return 'digital';
+  return 'books';
+};
+
+const ShopCategoryComingSoonIllustration = ({ category }) => {
+  const illustrationType = getShopCategoryIllustrationType(category);
+
+  return (
+    <div className={`shop-category-coming-soon-art is-${illustrationType}`} aria-hidden="true">
+      <svg viewBox="0 0 240 170" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <ellipse cx="120" cy="145" rx="62" ry="9" className="shop-coming-soon-shadow" />
+        <circle cx="43" cy="48" r="3" className="shop-coming-soon-sparkle" />
+        <circle cx="190" cy="43" r="4" className="shop-coming-soon-sparkle delay-one" />
+        <path d="m195 85 2.5 5.5L203 93l-5.5 2.5L195 101l-2.5-5.5L187 93l5.5-2.5L195 85Z" className="shop-coming-soon-sparkle delay-two" />
+        <g className="shop-coming-soon-float">
+          {illustrationType === 'groceries' ? (
+            <>
+              <path d="m81 80 10-24 12 7-8 21M159 79l-9-25-13 6 8 22" className="shop-coming-soon-leaf" />
+              <path d="M90 83h69l-8 49H98L90 83Z" className="shop-coming-soon-basket" />
+              <path d="m105 83 5 49m18-49v49m18-49-5 49M96 99h58m-55 17h52" className="shop-coming-soon-basket-lines" />
+              <path d="M101 79c2-22 43-29 48 0" className="shop-coming-soon-handle" />
+              <circle cx="111" cy="67" r="12" className="shop-coming-soon-fruit-orange" />
+              <circle cx="138" cy="63" r="13" className="shop-coming-soon-fruit-red" />
+              <path d="M137 48c3-8 10-8 14-5-2 6-8 9-14 5Z" className="shop-coming-soon-leaf" />
+            </>
+          ) : illustrationType === 'gadgets' ? (
+            <>
+              <rect x="76" y="46" width="61" height="92" rx="10" className="shop-coming-soon-device" />
+              <rect x="82" y="55" width="49" height="69" rx="4" className="shop-coming-soon-screen" />
+              <circle cx="106.5" cy="131" r="2.5" className="shop-coming-soon-device-detail" />
+              <rect x="140" y="65" width="39" height="69" rx="7" className="shop-coming-soon-device-secondary" />
+              <rect x="145" y="72" width="29" height="48" rx="3" className="shop-coming-soon-screen-secondary" />
+              <circle cx="159.5" cy="127" r="2" className="shop-coming-soon-device-detail" />
+              <path d="M90 91h32m-32 10h23m-23 10h28" className="shop-coming-soon-screen-line" />
+              <path d="M111 45c5-11 19-13 27-5" className="shop-coming-soon-leaf" />
+            </>
+          ) : illustrationType === 'journals' ? (
+            <>
+              <path d="m64 66 52 10v62l-52-10V66Z" className="shop-coming-soon-book-cover" />
+              <path d="m116 76 58-10v62l-58 10V76Z" className="shop-coming-soon-book-page" />
+              <path d="m72 79 36 7m-36 6 36 7m-36 6 36 7m18-29 39-7m-39 17 39-7m-39 17 39-7" className="shop-coming-soon-book-line" />
+              <path d="m180 51 8 5-24 38-8-5 24-38Z" className="shop-coming-soon-pencil" />
+              <path d="m156 89-2 12 10-7" className="shop-coming-soon-pencil-tip" />
+            </>
+          ) : illustrationType === 'digital' ? (
+            <>
+              <path d="M72 105h96a22 22 0 0 0 0-44 31 31 0 0 0-59-6 25 25 0 0 0-37 24 21 21 0 0 0 0 26Z" className="shop-coming-soon-cloud" />
+              <path d="M120 73v38m-14-13 14 14 14-14" className="shop-coming-soon-download" />
+              <path d="M89 130h62" className="shop-coming-soon-book-line" />
+              <circle cx="89" cy="53" r="4" className="shop-coming-soon-sparkle" />
+            </>
+          ) : (
+            <>
+              <path d="m62 71 55 9v61l-55-11V71Z" className="shop-coming-soon-book-cover" />
+              <path d="m117 80 61-10v60l-61 11V80Z" className="shop-coming-soon-book-page" />
+              <path d="m72 84 35 6m-35 8 35 6m-35 8 35 6m18-30 42-7m-42 17 42-7m-42 17 42-7" className="shop-coming-soon-book-line" />
+              <path d="m67 62 50 8m7 0 51-8" className="shop-coming-soon-book-accent" />
+            </>
+          )}
+        </g>
+      </svg>
+    </div>
+  );
+};
+
 const defaultBankAccount = {
   accountName: 'Paz Thriving Tribe',
   accountNumber: '0012345678',
@@ -49,6 +119,37 @@ const fallbackCurrencyRatesToNgn = { NGN: 1, USD: 1500, GBP: 1900, EUR: 1650, GH
 const currencySymbols = { NGN: '₦', USD: '$', GBP: '£', EUR: '€', GHS: 'GH₵', KES: 'KSh', ZAR: 'R' };
 const isShopIosDevice = () => /iphone|ipad|ipod/i.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const shopInstalledStorageKey = 'paz-shop-installed-v1';
+const isShopPwaStandalone = () => typeof window !== 'undefined' && (
+  window.matchMedia?.('(display-mode: standalone)').matches === true
+  || window.navigator.standalone === true
+);
+const isShopPwaInstalled = () => {
+  if (typeof window === 'undefined') return false;
+  if (isShopPwaStandalone()) return true;
+  try {
+    return window.localStorage.getItem(shopInstalledStorageKey) === 'true';
+  } catch (error) {
+    console.warn('PAZ Shop installation state could not be read:', error);
+    return false;
+  }
+};
+const rememberShopPwaInstalled = () => {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(shopInstalledStorageKey, 'true');
+  } catch (error) {
+    console.warn('PAZ Shop installation state could not be saved:', error);
+  }
+};
+const forgetShopPwaInstalled = () => {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(shopInstalledStorageKey);
+  } catch (error) {
+    console.warn('PAZ Shop installation state could not be cleared:', error);
+  }
+};
 const requestShopPush = async (accessToken, method = 'GET', body, endpoint) => {
   const url = new URL('/api/shop-push', window.location.origin);
   if (method === 'GET' && endpoint) url.searchParams.set('endpoint', endpoint);
@@ -673,10 +774,10 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   const fireworksIntervalRef = useRef(null);
   const [isSmallScreen, setIsSmallScreen] = useState(() => typeof window !== 'undefined' ? window.innerWidth <= 900 : false);
   const [isVerySmallScreen, setIsVerySmallScreen] = useState(() => typeof window !== 'undefined' ? window.innerWidth <= 360 : false);
-  const shopInstallPromptRef = useRef(window.pazWorldInstallPrompt || null);
-  const [canInstallShop, setCanInstallShop] = useState(() => Boolean(window.pazWorldInstallPrompt));
-  const [shopAppInstalled, setShopAppInstalled] = useState(() => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true);
-  const [showShopInstallBanner, setShowShopInstallBanner] = useState(true);
+  const shopInstallPromptRef = useRef(isShopPwaInstalled() ? null : window.pazWorldInstallPrompt || null);
+  const [canInstallShop, setCanInstallShop] = useState(() => !isShopPwaInstalled() && Boolean(window.pazWorldInstallPrompt));
+  const [shopAppInstalled, setShopAppInstalled] = useState(isShopPwaInstalled);
+  const [showShopInstallBanner, setShowShopInstallBanner] = useState(() => !isShopPwaInstalled());
   const [showShopInstallHelp, setShowShopInstallHelp] = useState(false);
   const [shopInstallError, setShopInstallError] = useState('');
   const [categoryDrawerOpen, setCategoryDrawerOpen] = useState(false);
@@ -755,11 +856,22 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   useEffect(() => {
     const handleInstallPrompt = (event) => {
       event.preventDefault();
+      if (isShopPwaStandalone()) {
+        rememberShopPwaInstalled();
+        setShopAppInstalled(true);
+        setCanInstallShop(false);
+        setShowShopInstallBanner(false);
+        return;
+      }
+      forgetShopPwaInstalled();
+      setShopAppInstalled(false);
+      setShowShopInstallBanner(true);
       shopInstallPromptRef.current = event;
       window.pazWorldInstallPrompt = event;
       setCanInstallShop(true);
     };
     const handleInstalled = () => {
+      rememberShopPwaInstalled();
       shopInstallPromptRef.current = null;
       window.pazWorldInstallPrompt = null;
       setShopAppInstalled(true);
@@ -767,10 +879,25 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       setShowShopInstallBanner(false);
       setShowShopInstallHelp(false);
     };
+    const handleDisplayModeChange = () => {
+      if (!isShopPwaStandalone()) return;
+      rememberShopPwaInstalled();
+      setShopAppInstalled(true);
+      setCanInstallShop(false);
+      setShowShopInstallBanner(false);
+    };
+    const displayMode = window.matchMedia?.('(display-mode: standalone)');
 
     window.addEventListener('beforeinstallprompt', handleInstallPrompt);
     window.addEventListener('appinstalled', handleInstalled);
-    if (window.pazWorldInstallPrompt) shopInstallPromptRef.current = window.pazWorldInstallPrompt;
+    displayMode?.addEventListener?.('change', handleDisplayModeChange);
+    if (isShopPwaInstalled()) {
+      rememberShopPwaInstalled();
+      shopInstallPromptRef.current = null;
+      window.pazWorldInstallPrompt = null;
+    } else if (window.pazWorldInstallPrompt) {
+      shopInstallPromptRef.current = window.pazWorldInstallPrompt;
+    }
 
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/shop/service-worker.js', { scope: '/shop/' })
@@ -1577,6 +1704,8 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
   const visibleProducts = allVisibleProducts.slice(startIndex, startIndex + productsPerPage);
   const allShopProducts = storeData.products || [];
   const mobileRecommendedProducts = allShopProducts.filter((product) => {
+  const desktopCategoryComingSoon = selectedCategory !== 'All'
+    && !allShopProducts.some((product) => canonicalShopCategory(product.category) === selectedCategory);
     const query = searchTerm.trim().toLowerCase();
     const searchableText = `${product.title} ${product.category} ${product.description}`.toLowerCase();
     return /\b(book|ebook|guide|workbook|journal|planner|literature|reading)\b/i.test(searchableText)
@@ -2281,6 +2410,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       const isPhone = !identifier.includes('@');
       if (shopAuthMode === 'signUp') {
         const { data, error } = await supabase.auth.signUp({
+      rememberPwaOAuthReturn(new URL('/shop/', window.location.origin).toString());
           ...(isPhone ? { phone: identifier.replace(/[\s()-]/g, '') } : { email: identifier.toLowerCase() }),
           password: shopAuthPassword,
           options: {
@@ -2402,6 +2532,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       setShopAuthAction('');
     }
   };
+      clearPwaOAuthReturn();
   const openShopAccountPage = useCallback((page) => {
     if (page === 'vendor') {
       navigate('/vendor?mentor=1');
@@ -2609,7 +2740,11 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
       shopInstallPromptRef.current = null;
       window.pazWorldInstallPrompt = null;
       setCanInstallShop(false);
-      if (choice.outcome === 'accepted') setShowShopInstallBanner(false);
+      if (choice.outcome === 'accepted') {
+        rememberShopPwaInstalled();
+        setShopAppInstalled(true);
+        setShowShopInstallBanner(false);
+      }
     } catch (error) {
       console.error('PAZ Shop install prompt failed:', error);
       setShopInstallError('PAZ Shop could not be installed from this browser. Use the browser menu to add it to your home screen.');
@@ -2621,6 +2756,13 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     if (!accessToken) {
       setShopPushError('Sign in to manage Shop notifications.');
       return;
+  const confirmShopPwaInstalled = () => {
+    rememberShopPwaInstalled();
+    setShopAppInstalled(true);
+    setShowShopInstallBanner(false);
+    setShowShopInstallHelp(false);
+    setShopInstallError('');
+  };
     }
     if (shopPushStatus === 'unsupported') {
       setShopPushError('This browser does not support Shop device notifications.');
@@ -2940,6 +3082,7 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
         </div>
       ) : null}
 
+            <button type="button" className="shop-install-confirm" onClick={confirmShopPwaInstalled}>I already installed it</button>
       {shopAccountOpen ? (
         <div
           onClick={closeShopAccount}
@@ -3321,7 +3464,9 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
                 </div>
               ) : (
                 <div className="shop-mobile-empty-state">
-                  <i className={`fa-solid ${mobileShopScreen === 'favorites' ? 'fa-heart' : 'fa-book-open'}`} aria-hidden="true" />
+                  {mobileCategoryComingSoon
+                    ? <ShopCategoryComingSoonIllustration category={mobileShopCategoryFilter} />
+                    : <i className={`fa-solid ${mobileShopScreen === 'favorites' ? 'fa-heart' : 'fa-book-open'}`} aria-hidden="true" />}
                   <strong>{mobileShopScreen === 'favorites' ? 'No favorites yet' : mobileShopScreen === 'home' ? 'No books found' : mobileCategoryComingSoon ? 'Coming soon' : 'No products found'}</strong>
                   <p>{mobileShopScreen === 'favorites' ? 'Save products you love and find them here.' : mobileCategoryComingSoon ? 'This category is coming soon. Explore the products currently available in the Shop.' : searchTerm ? 'Try another search or choose a different category.' : 'Try another category or browse all Shop products.'}</p>
                   {mobileShopScreen !== 'favorites' ? <button type="button" onClick={() => selectMobileShopCategory('All')}>Browse all products</button> : null}
@@ -3578,15 +3723,26 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
 
             {/* Products Grid */}
             {visibleProducts.length === 0 ? (
-              <div style={{
+              <div className={desktopCategoryComingSoon ? 'shop-category-coming-soon-state' : 'shop-classic-empty-state'} style={!desktopCategoryComingSoon ? {
                 padding: '40px 20px',
                 textAlign: 'center',
                 background: '#f5f5f5',
                 borderRadius: '8px',
                 color: '#666'
-              }}>
-                <p style={{ fontSize: '16px', margin: '0 0 10px' }}>No products found</p>
-                <p style={{ fontSize: '14px', margin: 0, color: '#999' }}>Try adjusting your filters or search term</p>
+              } : undefined}>
+                {desktopCategoryComingSoon ? (
+                  <>
+                    <ShopCategoryComingSoonIllustration category={selectedCategory} />
+                    <strong>{selectedCategory} coming soon</strong>
+                    <p>We’re preparing this category for the PAZ Shop. Check back soon.</p>
+                    <button type="button" onClick={() => setSelectedCategory('All')}>Browse all products</button>
+                  </>
+                ) : (
+                  <>
+                    <p style={{ fontSize: '16px', margin: '0 0 10px' }}>No products found</p>
+                    <p style={{ fontSize: '14px', margin: 0, color: '#999' }}>Try adjusting your filters or search term</p>
+                  </>
+                )}
               </div>
             ) : (
               <div style={{

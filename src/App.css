@@ -12,6 +12,119 @@ body, html {
   -webkit-font-smoothing: antialiased;
 }
 
+.shop-category-coming-soon-art {
+  display: grid;
+  width: min(100%, 260px);
+  height: 170px;
+  place-items: center;
+  margin: 0 auto 4px;
+  overflow: hidden;
+}
+
+.shop-category-coming-soon-art svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.shop-coming-soon-shadow { fill: #dce8dd; }
+.shop-coming-soon-float { transform-box: fill-box; transform-origin: center; animation: shop-coming-soon-float 3.5s ease-in-out infinite; }
+.shop-coming-soon-sparkle { fill: #e8ad4d; animation: shop-coming-soon-twinkle 2.2s ease-in-out infinite; }
+.shop-coming-soon-sparkle.delay-one { animation-delay: .45s; }
+.shop-coming-soon-sparkle.delay-two { animation-delay: .9s; }
+.shop-coming-soon-basket { fill: #c7814e; stroke: #945a38; stroke-width: 3; stroke-linejoin: round; }
+.shop-coming-soon-basket-lines { stroke: #f1c58c; stroke-width: 3; stroke-linecap: round; }
+.shop-coming-soon-handle { stroke: #945a38; stroke-width: 5; stroke-linecap: round; }
+.shop-coming-soon-leaf { fill: #5d9b68; stroke: #39754c; stroke-width: 2; stroke-linejoin: round; }
+.shop-coming-soon-fruit-orange { fill: #f5a33b; stroke: #dc7f27; stroke-width: 2; }
+.shop-coming-soon-fruit-red { fill: #e97961; stroke: #c8524e; stroke-width: 2; }
+.shop-coming-soon-device { fill: #243b53; stroke: #162a3d; stroke-width: 3; }
+.shop-coming-soon-device-secondary { fill: #e9eef2; stroke: #526b7d; stroke-width: 3; }
+.shop-coming-soon-screen { fill: #d6f0e0; }
+.shop-coming-soon-screen-secondary { fill: #d8e8f4; }
+.shop-coming-soon-device-detail { fill: #94a3b8; }
+.shop-coming-soon-screen-line { stroke: #73aa87; stroke-width: 3; stroke-linecap: round; }
+.shop-coming-soon-book-cover { fill: #f0b66d; stroke: #bd7c3c; stroke-width: 3; stroke-linejoin: round; }
+.shop-coming-soon-book-page { fill: #fffbef; stroke: #cfaa75; stroke-width: 3; stroke-linejoin: round; }
+.shop-coming-soon-book-line { stroke: #c7a77b; stroke-width: 2; stroke-linecap: round; }
+.shop-coming-soon-book-accent { stroke: #397e67; stroke-width: 4; stroke-linecap: round; }
+.shop-coming-soon-pencil { fill: #e97961; stroke: #bd5144; stroke-width: 2; stroke-linejoin: round; }
+.shop-coming-soon-pencil-tip { fill: #e7d0a6; stroke: #bd9c69; stroke-width: 2; stroke-linejoin: round; }
+.shop-coming-soon-cloud { fill: #d8eafa; stroke: #78a8c3; stroke-width: 3; }
+.shop-coming-soon-download { stroke: #397e67; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; }
+
+.shop-category-coming-soon-state {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 30px 20px;
+  border: 1px solid #e5eee5;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #fbfdf9, #f1f7f0);
+  color: #2e2a26;
+  text-align: center;
+}
+
+.shop-category-coming-soon-state > strong {
+  font-size: 18px;
+}
+
+.shop-category-coming-soon-state > p {
+  max-width: 420px;
+  margin: 0;
+  color: #665f5a;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.shop-category-coming-soon-state > button {
+  min-height: 40px;
+  margin-top: 6px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 9px;
+  background: #417e6c;
+  color: #fff;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+@keyframes shop-coming-soon-float {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  50% { transform: translateY(-8px) rotate(-1deg); }
+}
+
+@keyframes shop-coming-soon-twinkle {
+  0%, 100% { opacity: .45; transform: scale(.8); }
+  50% { opacity: 1; transform: scale(1.2); }
+}
+
+@media (max-width: 480px) {
+  .shop-category-coming-soon-art {
+    width: min(100%, 220px);
+    height: 145px;
+  }
+
+  .shop-category-coming-soon-state {
+    padding: 20px 12px;
+  }
+
+  .shop-category-coming-soon-state > strong {
+    font-size: 16px;
+  }
+
+  .shop-category-coming-soon-state > p {
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shop-coming-soon-float,
+  .shop-coming-soon-sparkle {
+    animation: none;
+  }
+}
+
 @media (max-width: 768px) {
   .scroll-to-top-btn {
     display: none !important;
@@ -2984,6 +3097,17 @@ body, html {
 .shop-pwa-install-dialog p {
   color: #52657c;
   line-height: 1.55;
+}
+
+.shop-pwa-install-dialog > .shop-install-confirm {
+  min-height: 38px;
+  margin-right: 8px;
+  padding: 0 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #356656;
+  font-weight: 700;
 }
 
 .shop-pwa-install-dialog > button:last-child {

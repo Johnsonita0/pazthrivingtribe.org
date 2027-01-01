@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { isSupabaseStub, supabase } from '../supabaseClient';
+import { clearPwaOAuthReturn, rememberPwaOAuthReturn } from '../utils/pwaOAuthReturn';
 import './solution-chat-page.css';
 
 const suggestedQuestions = [
@@ -1158,6 +1159,7 @@ export default function SolutionChatPage() {
       if (authModalMode === 'signUp' && !authModalConsent) {
         throw new Error('Please agree to the System Terms and acknowledge the Privacy Policy before creating an account.');
       }
+      rememberPwaOAuthReturn(new URL('/paz-world/', window.location.origin).toString());
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -1169,6 +1171,7 @@ export default function SolutionChatPage() {
       if (!data?.url) throw new Error('Google sign-in could not be started.');
       window.location.assign(data.url);
     } catch (error) {
+      clearPwaOAuthReturn();
       setProfileError(error?.message || 'Google sign-in could not be completed. Please try again.');
       setProfileBusy(false);
     }

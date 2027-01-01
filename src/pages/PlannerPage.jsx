@@ -5,6 +5,7 @@ import 'aos/dist/aos.css';
 import ProductCover from '../components/ProductCover';
 import { legalDocuments } from '../legalDocuments';
 import { isSupabaseStub, supabase } from '../supabaseClient';
+import { clearPwaOAuthReturn, rememberPwaOAuthReturn } from '../utils/pwaOAuthReturn';
 import { decodeVapidPublicKey } from '../utils/webPush';
 import './PlannerPage.css';
 
@@ -1733,6 +1734,7 @@ function PlannerPage() {
       const redirectUrl = new URL('/planner/', window.location.origin);
       if (launchState.year) redirectUrl.searchParams.set('year', String(launchState.year));
       if (launchState.step) redirectUrl.searchParams.set('mentorStep', launchState.step);
+      rememberPwaOAuthReturn(redirectUrl.toString());
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -1744,6 +1746,7 @@ function PlannerPage() {
       if (data?.url) window.location.assign(data.url);
       else throw new Error('Google sign-in could not be started.');
     } catch (error) {
+      clearPwaOAuthReturn();
       clearPendingAccountWelcome();
       setAuthError(error?.message || 'Unable to start Google sign-in.');
       setAuthBusy(false);
