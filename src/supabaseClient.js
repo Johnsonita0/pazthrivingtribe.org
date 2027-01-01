@@ -52,7 +52,7 @@ if (isValidSupabaseUrl(supabaseUrl)) {
   supabase = createClient(supabaseUrl, supabaseAnonKey, {
     auth: {
       persistSession: true,
-      detectSessionInUrl: currentPwaAuthScope === null,
+      detectSessionInUrl: false,
       autoRefreshToken: true,
       storage: mainAuthStorage.storage
     }

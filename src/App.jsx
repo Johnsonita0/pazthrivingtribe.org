@@ -556,6 +556,49 @@ function AppApplication() {
   }, []);
 
   useEffect(() => {
+    const callbackUrl = new URL(window.location.href);
+    const code = callbackUrl.searchParams.get('code');
+    if (!code || callbackUrl.pathname !== '/') return;
+    let active = true;
+    const markerScope = (() => {
+      try {
+        return window.localStorage.getItem('paz-oauth-pwa-scope') || '';
+      } catch {
+        return '';
+      }
+    })();
+    const scopeTargets = {
+      shop: '/shop/?pwa=shop',
+      planner: '/planner/?pwa=planner',
+      world: '/paz-world/?pwa=world'
+    };
+    const target = scopeTargets[markerScope];
+    const exchange = async () => {
+      try {
+        if (target) {
+          const { error } = await pwaAuthClients[markerScope].auth.exchangeCodeForSession(code);
+          if (error) throw error;
+        } else {
+          const { error } = await supabase.auth.exchangeCodeForSession(code);
+          if (error) throw error;
+        }
+      } catch (error) {
+        console.error('Could not complete the PAZ OAuth callback:', error);
+      } finally {
+        if (!active) return;
+        try {
+          window.localStorage.removeItem('paz-oauth-pwa-scope');
+        } catch (error) {
+          console.error('Could not clear the PAZ OAuth scope marker:', error);
+        }
+        window.location.assign(target || '/');
+      }
+    };
+    void exchange();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
     const pathname = location.pathname.replace(/\/+$/, '') || '/';
     const manifestUrl = pathname === '/shop'
       ? '/shop/manifest.webmanifest'

@@ -2574,6 +2574,13 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
     setShopAuthAction(provider);
     setShopAuthError('');
     setShopAuthNotice('');
+    if (provider === 'google') {
+      try {
+        window.localStorage.setItem('paz-oauth-pwa-scope', 'shop');
+      } catch (error) {
+        console.error('Could not save the PAZ Shop OAuth scope:', error);
+      }
+    }
     try {
       if (shopAuthMode === 'signUp' && !shopAuthConsent) {
         throw new Error('Please agree to the System Terms and acknowledge the Privacy Policy before creating an account.');
@@ -2595,6 +2602,13 @@ export default function ShopPage({ onOrderSubmitted, paystackPublicKey = '', sto
         window.location.assign(data.url);
       }
     } catch (error) {
+      if (provider === 'google') {
+        try {
+          window.localStorage.removeItem('paz-oauth-pwa-scope');
+        } catch (storageError) {
+          console.error('Could not clear the PAZ Shop OAuth scope:', storageError);
+        }
+      }
       setShopAuthError(error?.message || `${provider} sign-in could not be completed.`);
       setShopAuthBusy(false);
       setShopAuthAction('');

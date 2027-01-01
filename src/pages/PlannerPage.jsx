@@ -1728,6 +1728,11 @@ function PlannerPage() {
     }
     setAuthBusy(true);
     savePendingAccountWelcome({ year: DEFAULT_PLAN_YEAR, provider: 'google' });
+    try {
+      window.localStorage.setItem('paz-oauth-pwa-scope', 'planner');
+    } catch (error) {
+      console.error('Could not save the PAZ Planner OAuth scope:', error);
+    }
     const useDesktopPwaExternalWindow = isPlannerInstalled();
     try {
       const launchState = getPlannerLaunchState();
@@ -1748,6 +1753,11 @@ function PlannerPage() {
       } else if (data?.url) window.location.assign(data.url);
       else throw new Error('Google sign-in could not be started.');
     } catch (error) {
+      try {
+        window.localStorage.removeItem('paz-oauth-pwa-scope');
+      } catch (storageError) {
+        console.error('Could not clear the PAZ Planner OAuth scope:', storageError);
+      }
       clearPendingAccountWelcome();
       setAuthError(error?.message || 'Unable to start Google sign-in.');
       setAuthBusy(false);

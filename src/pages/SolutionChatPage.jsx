@@ -1153,6 +1153,11 @@ export default function SolutionChatPage() {
     setProfileBusy(true);
     setProfileError('');
     setProfileNotice('');
+    try {
+      window.localStorage.setItem('paz-oauth-pwa-scope', 'world');
+    } catch (error) {
+      console.error('Could not save the PAZ World OAuth scope:', error);
+    }
     const useDesktopPwaExternalWindow = isPwaInstalled();
     try {
       if (isSupabaseStub) throw new Error('Account access is temporarily unavailable until Supabase is configured.');
@@ -1175,6 +1180,11 @@ export default function SolutionChatPage() {
         window.location.assign(data.url);
       }
     } catch (error) {
+      try {
+        window.localStorage.removeItem('paz-oauth-pwa-scope');
+      } catch (storageError) {
+        console.error('Could not clear the PAZ World OAuth scope:', storageError);
+      }
       setProfileError(error?.message || 'Google sign-in could not be completed. Please try again.');
       setProfileBusy(false);
     }
